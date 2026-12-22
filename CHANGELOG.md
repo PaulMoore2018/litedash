@@ -4,6 +4,148 @@ Todos los cambios que nota quien usa LiteDash. Formato
 [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/), versiones
 [SemVer](https://semver.org/lang/es/).
 
+## [Sin publicar]
+
+### Nuevo
+- **Glorietas mejor dichas:** «En la glorieta, toma la tercera salida hacia Reforma» en vez de «hacia Reforma: salida 3»
+  (en español e inglés; los demás idiomas siguen igual hasta que traduzcan sus ordinales).
+- **Vista previa de la ruta:** junto a «Ir», «Vista previa» recorre la ruta sola: el mapa avanza y la guía habla como
+  si fueras manejando, para verla y oír los avisos antes de salir. La velocidad (1×, 2× o 4×) se elige en Ajustes → Apps
+  → Navegación → Guía. Se termina sola al llegar, con «Terminar» o si el auto empieza a moverse; no cuenta para tu viaje
+  ni mueve el velocímetro.
+- **Mapa de fondo:** el hueco libre ya trae la lupa y Casa y Trabajo, como el widget Mapa: antes, una página con el
+  mapa de fondo no tenía cómo buscar un destino.
+- **Evitar carreteras de cuota (rutas de HERE):** un interruptor nuevo bajo la clave de HERE. El aviso «Casetas de
+  cobro» solo te avisa de una caseta adelante; nunca cambió la ruta.
+- **Mapa y rutas de HERE (opcional, con tu propia clave):** en Ajustes → Apps → Navegación → Aspecto del mapa puedes poner
+  tu clave de API de HERE (de tu cuenta en platform.here.com) y elegir quién dibuja el mapa: LiteDash, HERE o HERE
+  satélite.
+  - **El mapa de HERE** trae más detalle (calles, edificios, áreas), de día o de noche según tu tema, en el widget, en
+    grande, de fondo y en la guía; HERE satélite es la foto sola. Tú eliges el estilo de HERE
+    (Normal, Sobrio o Relieve) y qué tan vivos van sus colores (tal cual, suaves, tenues o en gris). Los nombres de las calles, los lugares, los
+    negocios y otros sitios y, de cerca, los números de las casas los escribe LiteDash encima, siempre derechos: el
+    mapa gira con tu rumbo y los nombres pintados en las imágenes salían de cabeza. Los nombres llegan de HERE como
+    datos, con su propia cuenta de uso en tu cuenta de HERE. Necesita internet y no usa tus mapas sin conexión; la
+    vista de tu auto sigue igual.
+  - **Rutas con tráfico de HERE:** con internet, la ruta sale de HERE con el tráfico de ese momento (la hora de llegada
+    ya lo cuenta), con límites de velocidad y los letreros de las salidas. Sin internet, o si HERE no contesta, se traza
+    como siempre. Se apaga aparte, y las rutas de HERE no traen avisos de topes, altos ni radares.
+  - Viene apagado y LiteDash no trae ninguna clave: sin la tuya no se pide nada a HERE. La clave se guarda solo en tu
+    pantalla, y el uso cuenta en tu cuenta de HERE. La política de privacidad lo explica.
+## [1.14.28] - 2026-12-22
+
+### Corregido
+- **Guía por voz:** una indicación ya no se repite varias veces al entrar despacio a una glorieta o al esperar para dar vuelta (como «Toma la salida 2 en la glorieta» cuatro veces seguidas). Cada vuelta se dice una vez de lejos y una vez encima.
+
+## [1.14.27] - 2026-12-22
+
+### Cambiado
+- **Reportes de Música más útiles:** el reporte ahora dice qué tiene conectado el celular por Bluetooth (música, control y llamadas) y si cada aviso de la canción decía «sonando» o «en pausa». Sirve para entender los casos donde se ve la canción pero no se oye.
+
+## [1.14.26] - 2026-12-22
+
+### Arreglado
+- **Pantallas TopWay con Android Auto o CarPlay (ZLink):** dar play desde el volante con el método Bluetooth ya no le quita el sonido a lo que está sonando.
+
+### Cambiado
+- **Consumo estimado con «Tamaño del motor»:** su ayuda ya dice que es un estimado pensado para motores de gasolina, y en el Taller el dato se llama **«Flujo de aire (estimado)»** para que no se confunda con el de un sensor.
+
+## [1.14.25] - 2026-12-21
+
+### Cambiado
+- **Volumen con «Tecla de volumen»:** la barra y el widget ya muestran el número del volumen (antes solo + y −) y traen un botón de **silencio**, que aprieta la tecla de silenciar igual que tu pantalla.
+
+## [1.14.24] - 2026-12-21
+
+### Nuevo
+- **Consumo en autos sin sensor de flujo de aire.** Si tu auto no da el flujo de aire ni el gasto de gasolina, en Taller → Adaptador aparece **«Tamaño del motor»**: escribe sus litros y LiteDash estima el consumo (al momento y del viaje) con la presión de admisión. Es un estimado, pensado para motores de gasolina.
+
+## [1.14.23] - 2026-12-21
+
+### Arreglado
+- **Taller (OBD): faltaban datos en autos con más de una computadora.** Si la caja u otro módulo contestaba antes que el motor, LiteDash solo tomaba su lista y se quedaba con rpm, velocidad y temperatura. Ahora suma lo que ofrecen todas: vuelven presión de admisión, carga, acelerador, ajustes de mezcla y, si tu auto lo da, el consumo.
+
+### Cambiado
+- **Horas del motor en la barra de arriba:** al tocarlas sin el adaptador conectado, «Viajes y horas» abre ya con el horómetro y «Servicio hecho» a la vista.
+
+## [1.14.22] - 2026-12-21
+
+### Cambiado
+- **Horas del motor en la barra de arriba:** al tocarlas sin el adaptador conectado, el Taller abre en «Viajes y horas», donde está el horómetro (antes abría en «Adaptador»).
+- **Widget de Volumen:** su botón «Cómo cambia el volumen» ya te deja justo en esa opción, sin tener que deslizar.
+- «Música al encender» ahora se llama **«Música al encender el auto»**.
+
+## [1.14.21] - 2026-12-21
+
+### Arreglado
+- **Android Auto / CarPlay sin pausas en pantallas TopWay**: con el método Bluetooth, LiteDash pedía la entrada de audio del Bluetooth cada vez que salía el aviso «Controla la música desde tu celular» y le quitaba el sonido a lo que ya sonaba en la pantalla (Z-Link con Android Auto o CarPlay). Ahora, si la pantalla ya suena, no la toca; si quieres oír el Bluetooth, toca el aviso (#87).
+
+## [1.14.20] - 2026-12-21
+
+### Nuevo
+- **Tus apps de mapas, directo en un widget:** en Agregar widget → Navegación y llamadas salen tus apps de mapas instaladas. Un toque pone esa app viva en una ventana dentro del inicio (donde la pantalla permite ventanas libres, Android 10 o más nuevo).
+- **Radares por voz sin ruta, opcional:** con «Radares de velocidad» y la guía por voz prendidos sale «Decir los radares sin ruta». Apágalo si quieres la voz solo al guiar.
+
+### Cambiado
+- **Ajustes → Navegación:** la navegación tiene su propia sección en el menú de Ajustes, con las pestañas Mapa, Sin conexión y Guía. Antes estaba dentro de Apps.
+- **Taller:** «Adaptador y viajes» se partió en dos pestañas, «Adaptador» y «Viajes y horas» (0–100, viajes, horómetro y los datos de la barra de arriba).
+- **«Botones de volumen» ahora es «Cómo cambia el volumen»**, y el engrane del widget Volumen te lleva ahí si el número sube pero el sonido no.
+- **«Hablar al guiar» ahora es «Guía por voz»**, y sus ayudas dicen cuándo avisa los radares.
+- **«Barra de arriba» del Taller ahora es «Datos del auto junto a la hora».**
+- **Servicio:** el recordatorio por fecha y el de horas de motor ahora dicen dónde está el otro, y el aviso por horas se llama «Toca el servicio (horas de motor)».
+- **Consumo del viaje:** el medidor explica desde cuándo promedia y cuándo empieza de nuevo.
+- **Menú de Ajustes:** se ve completo sin deslizar en más pantallas.
+- Textos más claros en el reporte de la caja CAN, el modo estacionado, los carriles, las puertas abiertas y los pasos para prender las ventanas libres.
+
+## [1.14.19] - 2026-12-21
+
+### Corregido
+- **Mapa en curvas largas:** sin ruta, el mapa giraba a saltos. Ahora gira parejo.
+- **Brújula del mapa en «Automático»:** de viaje el mapa giraba pero la aguja seguía apuntando arriba. Ahora siempre marca el norte.
+- **Música al encender (pantallas NWD):** ya no da play encima de la radio de fábrica si esta volvió a sonar sola.
+- **Llantas con receptor USB:** si cambiaste un sensor con LiteDash cerrado, podía salir un aviso falso de fuga lenta. El historial de esa llanta ahora empieza de nuevo.
+- **Aviso «Toca el servicio»:** ya no sale con el módulo del escáner apagado.
+- **Widget «App en ventana» en Android 6 a 9:** ahora dice claro que necesita Android 10 o más nuevo.
+- **Ruta en línea:** ya no repite el pedido cuando el servidor dice que hay demasiados.
+
+### Cambiado
+- **Botones de volumen:** en Android 14 o más nuevo, una nota avisa que «Tecla de volumen» no puede cambiar el volumen ahí.
+- **Widget «App en ventana»:** si tocaste «Probar de todos modos», ahora puedes regresarlo desde el engrane del widget.
+- **Barra de arriba:** con el horómetro apagado, avisa que elegir un tercer dato quita sus horas de la barra.
+
+## [1.14.18] - 2026-12-21
+
+### Corregido
+- **Volumen en pantallas Autochips (8227L y parecidas):** los botones + y − de la barra, del widget y del volante subían
+  el número pero no el sonido. Ahora ponen el nivel igual que al arrastrar la barra.
+- **Pitido del límite con la radio de fábrica sonando (pantallas NWD):** en algunas se oía un silencio en vez del
+  pitido, porque la pantalla tardaba en soltar la radio. Ahora LiteDash espera a que la suelte y vuelve a pitar.
+- **Tu auto con el sistema en árabe, persa y otros idiomas con sus propios números:** el auto 3D no aparecía. Ya sale.
+- **«Elegir LiteDash» como inicio:** en pantallas donde Android falla al preguntar, la app ya no se cierra.
+
+### Cambiado
+- Los reportes de un problema traen más datos de las llantas, de la caja CAN y de Z-Link, para ayudarte más rápido.
+
+## [1.14.17] - 2026-12-20
+
+### Cambiado
+- El reporte de un problema ahora dice si la tecla de volumen que aprieta LiteDash llegó o si tu pantalla no la dejó pasar, para ayudarte más rápido con el volumen.
+
+## [1.14.16] - 2026-12-20
+
+### Agregado
+- **Botones de volumen** (Ajustes → Apps → Música): elige cómo cambian el volumen la barra, el widget y el volante. **Automático** (como siempre), **Volumen de Android** o **Tecla de volumen**: LiteDash aprieta la tecla como la perilla. Sirve en las pantallas donde el número sube pero el sonido no, por ejemplo si siguen el volumen del celular.
+
+## [1.14.15] - 2026-12-20
+
+### Corregido
+- **Taller:** algunos autos no dan la temperatura del motor, de la admisión, del aire o del aceite, y el adaptador
+  mandaba un valor de relleno que LiteDash mostraba como 215 °C, con el aviso de motor caliente. Ahora ese dato
+  simplemente no se muestra.
+- **Ruta por internet al recalcular:** si no había una calle cerca en tu misma dirección, el recálculo fallaba. Ahora
+  se vuelve a pedir sin la dirección, y la salida solo se busca en calles a menos de 50 m (antes podía empezar en una
+  calle lejana).
+
 ## [1.14.14] - 2026-12-17
 
 ### Cambiado

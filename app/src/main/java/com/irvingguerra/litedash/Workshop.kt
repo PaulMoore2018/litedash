@@ -96,11 +96,20 @@ internal var obdStoppedByUser = false
 private const val WORKSHOP_TABS = "workshop"
 private const val CODES_TAB = 1
 private const val ADAPTER_TAB = 4
+private const val TRIPS_TAB = 5
+
+/** Tocaron las horas del motor en la barra de arriba: sin adaptador, el Taller abre esta vez en «Viajes y horas». */
+private var openOnTrips = false
+
+/** La próxima vez que se abra el Taller sin adaptador, que sea en «Viajes y horas» (donde está el horómetro). */
+internal fun openWorkshopHours() {
+    openOnTrips = true
+}
 
 /**
  * El Taller (sección de Ajustes, "Salud del auto"), siempre con pestañas: el estado del auto por sistema,
- * códigos de falla (leer y borrar) con la verificación, sensores en vivo, gráficas y «Adaptador y viajes»
- * (conexión, alertas, 0–100 y viajes). Sin adaptador abre en esa última. Mientras se ve, quiere el escáner y el
+ * códigos de falla (leer y borrar) con la verificación, sensores en vivo, gráficas, «Adaptador» y «Viajes y horas»
+ * (conexión, alertas, gasolina, 0–100, viajes, horómetro y barra de arriba). Sin adaptador abre en «Adaptador» (o en «Viajes y horas» si se tocaron las horas del motor de la barra de arriba). Mientras se ve, quiere el escáner y el
  * OBD solo lee lo que hay aquí.
  */
 @Composable
@@ -150,11 +159,14 @@ internal fun Workshop(d: Dependencies, onTires: () -> Unit) {
         if (connected) read() else reading = false
     }
 
-    // Sin adaptador (ni conectando a uno) abre donde se conecta; lo demás se ve en gris.
+    // Sin adaptador (ni conectando a uno) abre donde se conecta; lo demás se ve en gris. Si llegaron tocando las horas
+    // del motor, en «Viajes y horas»: ahí están el horómetro y «Servicio hecho».
+    val onTrips = remember { openOnTrips.also { openOnTrips = false } }
+    var showHours by remember { mutableStateOf(onTrips) }
     val tab = tabs(
-        listOf(R.string.tab_health, R.string.obd_codes, R.string.tab_sensors, R.string.tab_charts, R.string.tab_adapter_trips),
+        listOf(R.string.tab_health, R.string.obd_codes, R.string.tab_sensors, R.string.tab_charts, R.string.tab_adapter, R.string.tab_trips_hours),
         WORKSHOP_TABS,
-        start = ADAPTER_TAB.takeIf { obd.state != ObdState.ON && obd.state != ObdState.CONNECTING },
+        start = (if (onTrips) TRIPS_TAB else ADAPTER_TAB).takeIf { obd.state != ObdState.ON && obd.state != ObdState.CONNECTING },
     )
     when {
         // Los viajes guardados se ven aunque no haya adaptador conectado.
@@ -162,9 +174,13 @@ internal fun Workshop(d: Dependencies, onTires: () -> Unit) {
             Connection(d, permitted) { permitted = it }
             alerts()
             FuelCard(d.prefs)
+            EngineSizeCard(d.prefs, obd)
+        }
+        // Lo que se lleva la cuenta (tampoco necesita adaptador conectado para verse).
+        tab == TRIPS_TAB -> {
             AccelTimerCard(d)
             TripsCard(d)
-            EngineHoursCard(d)
+            EngineHoursCard(d, show = showHours) { showHours = false }
             // Debajo del horómetro: al prenderlo, su botón aparece justo aquí, a la vista.
             TopCarDataCard(d.prefs)
         }
@@ -229,6 +245,44 @@ private fun FuelCard(prefs: Preferences) {
         Label(stringResource(R.string.fuel_volume_help), Typography.small, c.textMuted)
     }
 }
+
+/**
+ * El tamaño del motor, para estimar el consumo en autos que no dan flujo de aire ni gasto (reporte E48743). Solo sale
+ * si el auto conectado lo necesita o si ya se escribió uno (así se puede corregir o borrar).
+ */
+@Composable
+private fun EngineSizeCard(prefs: Preferences, obd: ObdRepository) {
+    // Se decide al entrar: si se escondiera al vaciar el campo, no se podría corregir el número sin ese auto conectado.
+    val written = remember { prefs.engineLiters > 0f }
+    if (!written && !obd.airNeedsEngineSize) return
+    val c = LocalColors.current
+    val locale = currentLocale()
+    SettingsCard(stringResource(R.string.engine_size)) {
+        var text by remember { mutableStateOf(tankText(prefs.engineLiters, miles = false, locale)) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextInput(
+                text,
+                { t ->
+                    val cut = t.take(ENGINE_TEXT_MAX)
+                    text = cut
+                    val liters = parseEngine(cut) ?: 0f
+                    prefs.engineLiters = liters
+                    obd.engineLiters = liters
+                },
+                // El mismo ejemplo que la ayuda, con el separador decimal del idioma.
+                "2${java.text.DecimalFormatSymbols.getInstance(locale).decimalSeparator}0",
+                Modifier.width(160.dp),
+                number = true,
+            )
+            Spacer(Modifier.width(12.dp))
+            Label(stringResource(R.string.unit_l), Typography.body, c.text)
+        }
+        Label(stringResource(R.string.engine_size_help), Typography.small, c.textMuted)
+    }
+}
+
+/** Lo más que se escribe en el campo del motor ("12.5"). */
+private const val ENGINE_TEXT_MAX = 4
 
 /** Lo más que se escribe en el campo del tanque ("1234.5"). */
 private const val TANK_TEXT_MAX = 6
@@ -682,7 +736,7 @@ private fun SensorTile(d: Dependencies, signal: String, units: UnitChoice, local
     val value = d.bus.watch(signal)
     val series = rememberSeries(d, signal)
     StatTile(
-        name = stringResource(sensorName(signal)),
+        name = stringResource(sensorName(signal, d.obd.airEstimated)),
         value = value?.let { sensorText(signal, it, units, locale) } ?: "—",
         modifier = modifier,
         series = series,
@@ -690,12 +744,12 @@ private fun SensorTile(d: Dependencies, signal: String, units: UnitChoice, local
     )
 }
 
-internal fun sensorName(signal: String) = when (signal) {
+internal fun sensorName(signal: String, airEstimated: Boolean = false) = when (signal) {
     Signal.SPEED -> R.string.sensor_speed
     Signal.RPM -> R.string.sensor_rpm
     Signal.LOAD -> R.string.sensor_load
     Signal.MAP -> R.string.sensor_map
-    Signal.MAF -> R.string.sensor_maf
+    Signal.MAF -> if (airEstimated) R.string.sensor_maf_estimated else R.string.sensor_maf
     Signal.COOLANT -> R.string.sensor_coolant
     Signal.INTAKE -> R.string.sensor_intake
     Signal.FUEL -> R.string.sensor_fuel

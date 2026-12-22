@@ -67,6 +67,7 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.log2
 import kotlin.math.pow
+import kotlin.math.round
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 import kotlinx.coroutines.CoroutineScope
@@ -146,7 +147,7 @@ private const val NAV_NORTH_DROP = 1f
 private const val NAV_TURN_ZOOM = 0.4f
 private const val NAV_TURN_TILT = 0.4f
 
-/** Lo más rápido que cambian el zoom (niveles por segundo, como Horizon) y la inclinación (0–1 por segundo). */
+/** Lo más rápido que cambian el zoom (niveles por segundo) y la inclinación (0–1 por segundo). */
 private const val NAV_ZOOM_RATE = 0.6f
 private const val NAV_TILT_RATE = 0.8f
 
@@ -203,9 +204,6 @@ fun tilePx(density: Float) = TILE * density.coerceIn(1f, 2f)
 
 /** Abajo de este ancho los créditos van en su versión corta. */
 private val SHORT_ATTRIBUTION = 320.dp
-
-/** Los créditos llevan aquí (lo pide la licencia de los datos de OpenStreetMap). */
-private const val ATTRIBUTION_URL = "https://www.openstreetmap.org/copyright"
 
 /** El zoom con fracción mientras se pellizca: el nivel de teselas y cuánto se agranda ([MapCamera.scale]). */
 internal class ZoomStep(val level: Int, val scale: Float)
@@ -329,6 +327,13 @@ class MapCamera(
 
     /** De viaje (andando o navegando); se guarda aquí para que el widget y el mapa en grande coincidan. */
     var driving by mutableStateOf(false)
+        internal set
+
+    /**
+     * Cuánto gira el mapa ahora, en grados enteros, tal como lo dibuja `MapCanvas` (hacia donde vas, «Automático» con su
+     * transición o 0 al norte): la aguja de la brújula gira lo mismo y marca siempre el norte de verdad.
+     */
+    var turn by mutableFloatStateOf(0f)
         internal set
 
     /**
@@ -766,7 +771,7 @@ fun MapCanvas(
                 if (moved > CROSS_FORGET_M && crossings.isNotEmpty()) crossings = emptyList()
                 return@collect
             }
-            val turned = asked?.bearing?.let { abs(((heading - it) % 360f + 540f) % 360f - 180f) > CROSS_TURN_DEG } ?: true
+            val turned = asked?.bearing?.let { abs(shortTurn(it, heading)) > CROSS_TURN_DEG } ?: true
             if (!turned && moved < CROSS_MOVE_M && now - askedAt < CROSS_EVERY_MS) return@collect
             if (!turned && moved < CROSS_STILL_M && now - askedAt < CROSS_IDLE_MS) return@collect
             asked = h
@@ -869,6 +874,7 @@ fun MapCanvas(
                 // recomponer). Tapado no lee nada: sigue el último cuadro y no se rehace hasta que se vuelve a ver.
                 if (active || !frame.ready(size.width, size.height)) {
                     store.loaded // cada tesela que llega rehace esto (y los nombres nuevos se acomodan)
+                    store.labels?.loaded // y los nombres que llegan aparte (el mapa de HERE)
                     val pose = glide.read()
                     // El nivel de teselas, cuánto se agranda y cuánto se inclina (0–1).
                     val following = navFollow && camera.following && !camera.navZoom.isNaN()
@@ -885,6 +891,9 @@ fun MapCanvas(
                     val bearing = if (pose.bearing.isNaN()) 0f else pose.bearing
                     // Hacia donde vas, o al norte; con «Automático» gira de uno a otro por el lado corto.
                     val turn = if (headingUp) -bearing else -shortTurn(0f, bearing) * autoTurn
+                    // Para la brújula, en grados enteros (no se rehace por décimas); sin suscribirse, como [youAt].
+                    val shownTurn = round(turn)
+                    if (Snapshot.withoutReadObservation { camera.turn } != shownTurn) camera.turn = shownTurn
                     // Inclinado, tu posición va más abajo: se ve más camino adelante (dentro de [focus], si lo hay).
                     val f = focus ?: WHOLE
                     val atX = size.width * f.center.x
@@ -901,7 +910,7 @@ fun MapCanvas(
                         size.width, size.height, density, atX, atY, turn, tilt,
                         // El centro del mapa: tú, o a donde lo moviste.
                         tileX(pose.lon, zoom) + panX * n, tileY(pose.lat, zoom) + panY * n, zoom, ts, panX, panY,
-                        store.source, tilePx(density), frame.textPaint(12.sp.toPx(), labelColor, labelHalo),
+                        store.labels?.source ?: store.source, tilePx(density), frame.textPaint(12.sp.toPx(), labelColor, labelHalo),
                         // Siempre flecha: hacia arriba con el mapa girado, o con el último rumbo (sin rumbo aún, al norte).
                         sky, bearing + turn, ringKm, if (ringKm == null) 0.0 else tileLat(tileY(pose.lat, 0) + panY, 0),
                         pin?.let { tileX(it.second, zoom) } ?: Double.NaN, pin?.let { tileY(it.first, zoom) } ?: Double.NaN,
@@ -942,7 +951,7 @@ fun MapCanvas(
         val credits = if (short) store.source.attributionShort else store.source.attribution
         val boxW = constraints.maxWidth.toFloat()
         val boxH = constraints.maxHeight.toFloat()
-        if (focus == null) Attribution(credits, Modifier.align(Alignment.BottomEnd).onSizeChanged { creditsHeight = it.height })
+        if (focus == null) Attribution(credits, store.source.attributionUrl, Modifier.align(Alignment.BottomEnd).onSizeChanged { creditsHeight = it.height })
         else Box(Modifier.offset(maxWidth * focus.left, maxHeight * focus.top).size(maxWidth * focus.width, maxHeight * focus.height)) {
             // Abajo a la izquierda del hueco (abajo al centro van los puntitos de las páginas); si ahí los pisaría tu auto
             // o la flecha, arriba a la izquierda.
@@ -962,6 +971,7 @@ fun MapCanvas(
             )
             Attribution(
                 credits,
+                store.source.attributionUrl,
                 Modifier.align(if (top) Alignment.TopStart else Alignment.BottomStart).onSizeChanged {
                     creditsSize = it
                     creditsHeight = if (top) 0 else it.height
@@ -1167,7 +1177,7 @@ private suspend fun PointerInputScope.detectMapGestures(onPan: (Offset, Offset) 
 
 /** Los créditos en la esquina (lo piden sus licencias); tocarlos abre su página. */
 @Composable
-private fun Attribution(text: String, modifier: Modifier) {
+private fun Attribution(text: String, url: String, modifier: Modifier) {
     val c = LocalColors.current
     val uri = LocalUriHandler.current
     Label(
@@ -1183,7 +1193,7 @@ private fun Attribution(text: String, modifier: Modifier) {
             .clickable {
                 // Sin navegador en la pantalla no hay dónde abrirla: el crédito igual se lee.
                 try {
-                    uri.openUri(ATTRIBUTION_URL)
+                    uri.openUri(url)
                 } catch (_: ActivityNotFoundException) {
                 }
             }

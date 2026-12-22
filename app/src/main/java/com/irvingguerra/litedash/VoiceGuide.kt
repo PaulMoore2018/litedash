@@ -44,7 +44,8 @@ internal sealed interface VoiceCue {
 
 /**
  * Cuándo hablar, con cada lectura del GPS: cada vuelta dos veces (de lejos con la distancia, ~[FAR_S] s antes, y ya
- * encima, ~[NEAR_S] s antes), la llegada una vez y cada aviso del camino una vez. Fuera de la ruta, nada. Sin Android:
+ * encima, ~[NEAR_S] s antes), la llegada una vez y cada aviso del camino una vez. Fuera de la ruta, nada; una vuelta
+ * ya dicha tampoco, aunque la guía regrese a ella. Sin Android:
  * se prueba en la JVM.
  */
 internal class VoiceCues {
@@ -52,6 +53,9 @@ internal class VoiceCues {
     private var maneuver = -1
     private var farSaid = false
     private var nearSaid = false
+    /** Las vueltas de esta ruta cuyo aviso de lejos y de encima ya se dijo (o ya no tocaba). */
+    private val farDone = HashSet<Int>()
+    private val nearDone = HashSet<Int>()
     private var arrivedSaid = false
     private var alertSaid: RoadAlert? = null
 
@@ -59,6 +63,8 @@ internal class VoiceCues {
         if (route !== this.route) {
             this.route = route
             maneuver = -1
+            farDone.clear()
+            nearDone.clear()
             alertSaid = null
         }
         if (s.offRoute) return null
@@ -68,10 +74,14 @@ internal class VoiceCues {
             return VoiceCue.Arrive
         }
         arrivedSaid = false
+        // Una vuelta ya dicha no se repite: entrando despacio a una glorieta (o esperando para dar vuelta) el GPS baila
+        // alrededor del punto y «la próxima» regresa a la anterior una y otra vez (reporte 46DF96: la salida se decía 4 veces;
+        // en vivo, también el aviso de lejos de la vuelta siguiente).
         if (s.next != maneuver) {
             maneuver = s.next
-            farSaid = false
-            nearSaid = false
+            // Solo lo que ya se dijo: si el GPS brincó adelante sin que se dijera, al volver sí se dice.
+            farSaid = maneuver in farDone
+            nearSaid = maneuver in nearDone
         }
         val v = maxOf(speedMps ?: 0f, MIN_SPEED_MPS).toDouble()
         val near = maxOf(NEAR_MIN_M, v * NEAR_S)
@@ -79,11 +89,14 @@ internal class VoiceCues {
         if (!nearSaid && s.toNextM <= near) {
             nearSaid = true
             farSaid = true
+            nearDone += maneuver
+            farDone += maneuver
             return VoiceCue.Turn(maneuver, null)
         }
         // De lejos solo si falta bastante para el «ya» (si no, se encimarían).
         if (!farSaid && s.toNextM <= far) {
             farSaid = true
+            farDone += maneuver
             if (s.toNextM > near + FAR_GAP_M) return VoiceCue.Turn(maneuver, s.toNextM)
         }
         if (alert != null && alert != alertSaid) {
@@ -169,21 +182,22 @@ internal fun VoiceGuide(d: Dependencies, session: DriveSession) {
 }
 
 /**
- * Sin ruta (D#131): con «Radares» y «Guía por voz» prendidos, dice «Radar de velocidad adelante» al acercarte a uno de tus
+ * Sin ruta (D#131): con «Radares», «Guía por voz» y «Decir los radares sin ruta» prendidos, dice «Radar de velocidad adelante» al acercarte a uno de tus
  * mapas bajados ([FreeCameraWatch]). Solo escucha el GPS mientras alguien lo usa (no lo prende); guiando, calla (lo dice
  * [VoiceGuide]). La voz se prende hasta el primer aviso. Busca los radares de alrededor solo al moverte [CAMERA_REFRESH_M].
  */
 @Composable
 internal fun FreeCameraVoice(d: Dependencies) {
-    if (!d.prefs.voiceGuide || !d.prefs.alertCameras) return
+    if (!d.prefs.voiceGuide || !d.prefs.alertCameras || !d.prefs.alertCamerasFree) return
     val context = LocalContext.current
     val locale = currentLocale()
     val packs = remember(context) { MapPacks.get(context) }
     val holder = remember(context, locale) { arrayOfNulls<Voice>(1) }
     DisposableEffect(holder) { onDispose { holder[0]?.close() } }
     val res = guideResources()
+    // Fuera del efecto: si cambia la configuración (giro, modo noche) no repite el radar que ya dijo.
+    val watch = remember { FreeCameraWatch() }
     LaunchedEffect(packs, holder, res) {
-        val watch = FreeCameraWatch()
         var near = emptyList<RoadMark>()
         var at: DoubleArray? = null
         var seen: Any? = null
@@ -235,7 +249,6 @@ private const val CAMERA_BOX_M = 1_500.0
 private const val CAMERA_REFRESH_M = 500.0
 private const val CAMERA_AHEAD_M = 500.0
 private const val CAMERA_MAX = 60
-private const val M_PER_DEG = 111_320.0
 
 /**
  * Qué carril decir (L-D1: solo con datos reales, no deducidos): «usa los N carriles de la derecha/izquierda» si los que

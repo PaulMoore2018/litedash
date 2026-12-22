@@ -106,7 +106,8 @@ private fun Context.listen(receiver: BroadcastReceiver, action: String) =
 /**
  * Volumen de la música en la barra: un solo botón (bocina con el nivel). Al tocarlo flota su barra
  * hacia arriba (+ barra −; a un lado en la barra lateral) y se cierra sola a los [VOLUME_OPEN_MS] sin
- * tocarla o al tocar fuera. Con el volumen por tecla ([SystemVolume.byKey]) solo + y −.
+ * tocarla o al tocar fuera. Con el volumen por tecla ([SystemVolume.byKey]) la barra no se arrastra y solo sale si hay
+ * un nivel que enseñar; con «Tecla de volumen» elegida hay además botón de silencio.
  */
 @Composable
 fun Volume(buttonSize: Dp, vertical: Boolean = false) {
@@ -206,6 +207,8 @@ fun Volume(buttonSize: Dp, vertical: Boolean = false) {
                     OnSolid { Label(level.toString(), Typography.subtitle, maxLines = 1, modifier = Modifier.padding(vertical = 4.dp)) }
                 }
                 IconButton(Icons.minus, { adjust(AudioManager.ADJUST_LOWER) }, size = 48.dp)
+                // Con «Tecla de volumen» no se puede arrastrar a cero: el silencio va con su tecla (#136).
+                if (volume.chosenKey) IconButton(Icons.mute, { adjust(AudioManager.ADJUST_TOGGLE_MUTE) }, size = 48.dp, label = stringResource(R.string.wheel_mute))
             }
         }
     }
@@ -214,7 +217,7 @@ fun Volume(buttonSize: Dp, vertical: Boolean = false) {
 /**
  * El nivel de la música, con el mismo cálculo para la barra y el widget (cada uno tiene el suyo y escucha por su
  * cuenta). Escucha los cambios del sistema solo mientras el inicio se ve; con el volumen por tecla
- * ([SystemVolume.byKey]) no hay barra.
+ * ([SystemVolume.byKey]) la barra solo se ve (y solo si hay un nivel que enseñar).
  */
 @Stable
 private class VolumeLevel(context: Context) {
@@ -230,8 +233,24 @@ private class VolumeLevel(context: Context) {
     /** Lo que se enseña: el del MCU si se sabe, si no el de Android. */
     val shown: Int get() = mcu?.level ?: level
     val shownMax: Int get() = mcu?.max ?: max
-    /** Hay un nivel que enseñar (por tecla solo si el MCU lo dice). */
-    val known: Boolean get() = !fixed || mcu != null
+    /** Por tecla porque el usuario lo eligió y Android sí lleva un nivel: se enseña (solo se ve) ([showsAndroidLevel]). */
+    var androidLevel by mutableStateOf(false)
+        private set
+    /** El usuario eligió «Tecla de volumen»: además de + y − hay botón de silencio (#136). */
+    var chosenKey by mutableStateOf(false)
+        private set
+
+    /** Vuelve a decidir cómo se ve, con lo elegido y la familia que ya se sepa. */
+    fun decide(byKey: Boolean) {
+        val choice = VolumeKeys.chosen(app)
+        fixed = byKey
+        nwd = SystemVolume.nwdNow()
+        chosenKey = choice == VolumeKeys.KEY
+        androidLevel = showsAndroidLevel(choice, audio.isVolumeFixed, nwd)
+        refresh()
+    }
+    /** Hay un nivel que enseñar (por tecla solo si el MCU lo dice o si el de Android sigue a la tecla). */
+    val known: Boolean get() = !fixed || mcu != null || androidLevel
 
     private val main = Handler(Looper.getMainLooper())
     private val reread = Runnable { refresh() }
@@ -267,6 +286,8 @@ private fun rememberVolumeLevel(): VolumeLevel {
             override fun onReceive(c: Context, i: Intent) = volume.refresh()
         }
         context.listen(receiver, VOLUME_CHANGED)
+        // Silenciar no mueve el nivel: Android lo avisa aparte.
+        context.listen(receiver, MUTE_CHANGED)
         // NWD: su MCU avisa por sus propios avisos (de otras apps: por eso este registro va exportado) y anota el nivel
         // en los ajustes del sistema.
         val nwd = volume.nwd
@@ -284,14 +305,14 @@ private fun rememberVolumeLevel(): VolumeLevel {
             if (observer != null) context.contentResolver.unregisterContentObserver(observer)
         }
     }
-    // Por tecla (volumen fijo o pantalla NWD): solo + y −, sin barra ni número. La familia de la pantalla se busca
+    // Por tecla (elegida, volumen fijo o pantalla NWD): + y −; barra y número solo si hay un nivel que enseñar. La familia de la pantalla se busca
     // una vez y fuera del hilo principal; mientras, lo que ya se sepa.
-    val fixed by produceState(SystemVolume.byKeyNow(context)) { value = withContext(Dispatchers.IO) { SystemVolume.byKey(context) } }
-    LaunchedEffect(fixed) {
-        volume.fixed = fixed
-        volume.nwd = SystemVolume.nwdNow()
-        volume.refresh()
+    val fixed by produceState(SystemVolume.byKeyNow(context), VolumeKeys.version) {
+        value = withContext(Dispatchers.IO) { SystemVolume.byKey(context) }
+        // La familia ya se sabe: con «Tecla» elegida el valor no cambia y el efecto de abajo no volvería a correr.
+        volume.decide(value)
     }
+    LaunchedEffect(fixed, VolumeKeys.version) { volume.decide(fixed) }
     return volume
 }
 
@@ -334,12 +355,16 @@ fun VolumeTile(data: String, editing: Boolean) {
             // El del MCU solo se ve: no se arrastra.
             val drag = !editing && !volume.fixed
             val buttonSize = minOf(44.dp, if (horizontal) innerH else innerW)
+            // Con «Tecla de volumen» no se puede arrastrar a cero: el silencio va con su tecla, si cabe junto a + y − (#136).
+            val showMute = volume.chosenKey && showButtons && (if (horizontal) innerW else innerH) >= MUTE_FITS
+            val mute = stringResource(R.string.wheel_mute)
             Box(Modifier.fillMaxSize().padding(pad)) {
                 if (horizontal) Row(
                     Modifier.fillMaxSize(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                 ) {
+                    if (showMute) IconButton(Icons.mute, { volume.adjust(AudioManager.ADJUST_TOGGLE_MUTE) }, size = buttonSize, label = mute)
                     if (showButtons) IconButton(Icons.minus, { volume.adjust(AudioManager.ADJUST_LOWER) }, size = buttonSize, label = down)
                     if (showNumber && number == WidgetFlags.NUMBER_START) Label(level.toString(), Typography.subtitle, maxLines = 1)
                     if (showBar) VolumeBar(
@@ -361,6 +386,7 @@ fun VolumeTile(data: String, editing: Boolean) {
                     )
                     if (showNumber && number == WidgetFlags.NUMBER_START) Label(level.toString(), Typography.subtitle, maxLines = 1)
                     if (showButtons) IconButton(Icons.minus, { volume.adjust(AudioManager.ADJUST_LOWER) }, size = buttonSize, label = down)
+                    if (showMute) IconButton(Icons.mute, { volume.adjust(AudioManager.ADJUST_TOGGLE_MUTE) }, size = buttonSize, label = mute)
                 }
             }
         }
@@ -470,7 +496,8 @@ private val VOLUME_BAR_LENGTH = 160.dp
  * El volumen de la música, uno solo para la barra y el volante. Muchas pantallas lo manejan con su propio chip
  * (Android lo tiene fijo, o no lo deja cambiar: NWD, reporte 895416): ahí va por tecla, como el botón físico, que
  * el sistema lleva a ese chip (y muestra su barra). En las demás, el nivel de Android y, si no cambió (en el tope,
- * en 0 o la pantalla no lo deja), la tecla igual ([volumeKey]).
+ * en 0 o la pantalla no lo deja), la tecla igual ([volumeKey]). En las Autochips el + y el − ponen el nivel que sigue,
+ * como al arrastrar la barra: ahí «subir uno» mueve el número y no el sonido ([steppedLevel]).
  */
 object SystemVolume {
     /** Las teclas que LiteDash aprieta (por su hora de apretar): [WheelKeys] las deja pasar al sistema. */
@@ -478,26 +505,41 @@ object SystemVolume {
     // Todo en un solo hilo y en orden: Instrumentation no se puede usar en el principal y la familia de la pantalla
     // se busca con varias consultas al sistema.
     private val worker = Executors.newSingleThreadScheduledExecutor { Thread(it, "volume") }
-    @Volatile private var nwd: Boolean? = null
+    @Volatile private var family: String? = null
     @Volatile private var mode = "-"
     @Volatile private var last = "-"
 
-    /** Va por tecla: volumen fijo para Android o pantalla NWD. Bloquea la primera vez (busca la familia): no en el hilo principal. */
+    /**
+     * Va por tecla: lo eligió el usuario ([VolumeKeys]), o en Automático el volumen es fijo para Android o la pantalla
+     * es NWD. Bloquea la primera vez (busca la familia): no en el hilo principal.
+     */
     fun byKey(context: Context): Boolean {
+        val choice = VolumeKeys.chosen(context)
         val fixed = context.getSystemService(AudioManager::class.java).isVolumeFixed
-        val family = nwd(context)
-        mode = if (fixed) "tecla (fijo)" else if (family) "tecla (nwd)" else "stream"
-        return fixed || family
+        // La familia se busca siempre: en NWD el widget lee el nivel de su MCU aunque el usuario elija otra cosa.
+        val nwd = nwd(context)
+        mode = when {
+            choice == VolumeKeys.KEY -> "tecla (elegida)"
+            choice == VolumeKeys.ANDROID -> "stream (elegido)"
+            fixed -> "tecla (fijo)"
+            nwd -> "tecla (nwd)"
+            else -> "stream"
+        }
+        return volumeByKey(choice, fixed, nwd)
     }
 
     /** ¿Pantalla NWD? Se busca una vez (varias consultas al sistema): no en el hilo principal. */
-    fun nwd(context: Context): Boolean = nwd ?: (FactoryAudio.family(context) == NWD_FAMILY).also { nwd = it }
+    fun nwd(context: Context): Boolean = family(context) == NWD_FAMILY
+
+    /** La familia de la pantalla; se busca una vez (varias consultas al sistema): no en el hilo principal. */
+    private fun family(context: Context): String = family ?: FactoryAudio.family(context).also { family = it }
 
     /** Pantalla NWD (ya buscada por [byKey]); false si aún no se sabe. */
-    fun nwdNow(): Boolean = nwd == true
+    fun nwdNow(): Boolean = family == NWD_FAMILY
 
     /** [byKey] sin bloquear: si la familia aún no se sabe, solo el volumen fijo. */
-    fun byKeyNow(context: Context): Boolean = context.getSystemService(AudioManager::class.java).isVolumeFixed || nwd == true
+    fun byKeyNow(context: Context): Boolean =
+        volumeByKey(VolumeKeys.chosen(context), context.getSystemService(AudioManager::class.java).isVolumeFixed, family == NWD_FAMILY)
 
     /** Sube, baja o silencia ([direction] de AudioManager); [ui] = la barra de Android (el volante). En su hilo. */
     fun adjust(context: Context, direction: Int, ui: Boolean = false) {
@@ -506,16 +548,26 @@ object SystemVolume {
             val audio = app.getSystemService(AudioManager::class.java)
             val byKey = byKey(app)
             val before = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-            if (!byKey) runCatching { audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, if (ui) AudioManager.FLAG_SHOW_UI else 0) }
+            val flags = if (ui) AudioManager.FLAG_SHOW_UI else 0
+            val step = if (!setsLevel(family(app), byKey, audio.isStreamMute(AudioManager.STREAM_MUSIC))) null
+            else steppedLevel(direction, before, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
+            if (!byKey) runCatching {
+                if (step != null) audio.setStreamVolume(AudioManager.STREAM_MUSIC, step, flags)
+                else audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, flags)
+            }
             val after = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
             val key = volumeKey(direction, byKey, before, after)
             val sign = when (direction) { AudioManager.ADJUST_RAISE -> "+"; AudioManager.ADJUST_LOWER -> "−"; else -> "silencio" }
             val mcu = McuVolume.read(app)
-            val note = "$sign $before→$after, tecla=${key?.let(::press) ?: "no"}"
+            val down = key?.let(::press)
+            val note = "$sign $before→$after${if (step != null) " (nivel)" else ""}, tecla=${keySent(key != null, down)}"
             last = note
-            // El volumen real de las NWD es el del MCU: si la tecla no lo mueve, que el reporte lo diga (87765A).
-            if (mcu != null) worker.schedule({
-                last = "$note, mcu ${mcu.level}→${McuVolume.read(app)?.level ?: "?"} de ${mcu.max}"
+            // El reporte dice si la tecla regresó a la ventana ([keyArrival]); el volumen real
+            // de las NWD es el del MCU: si la tecla no lo mueve, que el reporte lo diga (87765A).
+            if (down != null || mcu != null) worker.schedule({
+                val arrival = down?.let { ", ${keyArrival(arrived(it))}" }.orEmpty()
+                val chip = mcu?.let { ", mcu ${it.level}→${McuVolume.read(app)?.level ?: "?"} de ${it.max}" }.orEmpty()
+                last = note + arrival + chip
             }, MCU_CHECK_MS, TimeUnit.MILLISECONDS)
         }
     }
@@ -535,7 +587,7 @@ object SystemVolume {
      * Aprieta la tecla dentro de la ventana de LiteDash (se permite sin permisos porque es la propia app): el
      * sistema la intercepta antes, como la del volante o la del panel. Se marca por su hora de apretar.
      */
-    private fun press(code: Int): String {
+    private fun press(code: Int): Long? {
         val down = SystemClock.uptimeMillis()
         synchronized(injected) {
             injected.addLast(down)
@@ -545,21 +597,46 @@ object SystemVolume {
             val i = Instrumentation()
             i.sendKeySync(KeyEvent(down, down, KeyEvent.ACTION_DOWN, code, 0))
             i.sendKeySync(KeyEvent(down, SystemClock.uptimeMillis(), KeyEvent.ACTION_UP, code, 0))
-        }.fold({ "enviada" }, { "error ${it.javaClass.simpleName}" })
+        }.fold({ down }, { lastError = it.javaClass.simpleName; null })
+    }
+    @Volatile private var lastError = ""
+
+    /** El texto de «tecla=» para el reporte: no tocaba, enviada o el error al mandarla. */
+    private fun keySent(wanted: Boolean, down: Long?): String = when {
+        !wanted -> "no"
+        down != null -> "enviada"
+        lastError == "SecurityException" -> "rechazada por Android (SecurityException)"
+        else -> "error $lastError"
     }
 
-    /** ¿La apretó LiteDash? Entonces no es un botón del volante: sigue de largo al sistema. */
-    fun isOwn(event: KeyEvent): Boolean = synchronized(injected) { event.downTime in injected }
+    /** ¿La apretó LiteDash? Entonces no es un botón del volante: sigue de largo al sistema. Anota que sí llegó. */
+    fun isOwn(event: KeyEvent): Boolean = synchronized(injected) {
+        (event.downTime in injected).also { if (it) arrivedKeys.add(event.downTime) }
+    }
+    private val arrivedKeys = HashSet<Long>()
+
+    /** ¿Llegó a la ventana la tecla apretada a [down]? Se olvida al leerla. */
+    private fun arrived(down: Long): Boolean = synchronized(injected) {
+        arrivedKeys.remove(down).also { arrivedKeys.retainAll(injected.toSet()) }
+    }
 
     /** Para el reporte: modo, último toque y si se mandó la tecla. */
     fun describe(): String = "Volumen: modo=$mode; último=$last"
 
     private const val NWD_FAMILY = "nwd"
-    /** Cuándo leer otra vez el volumen del MCU tras la tecla (el kernel lo anota con retraso). */
+    /** Cuándo revisar si la tecla llegó y leer otra vez el volumen del MCU (el kernel lo anota con retraso). */
     private const val MCU_CHECK_MS = 700L
     private const val NO_LEVEL = -1
     private const val INJECTED_KEPT = 8
 }
+
+/**
+ * Para el reporte: si la tecla que apretó LiteDash regresó a su ventana. Que no regrese no dice quién se la quedó: el
+ * sistema pudo atenderla antes de la ventana, o Android la descartó (en Android 14+ una app no puede apretar teclas sin
+ * INJECT_EVENTS, aunque esté al frente; ahí casi siempre lanza SecurityException y el reporte lo dice aparte).
+ */
+internal fun keyArrival(arrived: Boolean): String =
+    if (arrived) "llegó" else "no regresó a LiteDash (el sistema la atendió antes o Android la descartó)"
 
 /**
  * La tecla de volumen que hay que apretar para [direction] (de AudioManager), o null: por tecla ([byKey]) siempre; si
@@ -574,8 +651,67 @@ internal fun volumeKey(direction: Int, byKey: Boolean, before: Int, after: Int):
     }
 }
 
+/**
+ * El nivel que sigue al subir o bajar uno desde [before] (tope [max]); null si no hay (silenciar, ya en el tope o en 0):
+ * ahí se sigue como siempre. Para las Autochips (#136, reporte E0CFB3: «subir uno» no cambia el sonido y poner el nivel sí).
+ */
+internal fun steppedLevel(direction: Int, before: Int, max: Int): Int? = when (direction) {
+    AudioManager.ADJUST_RAISE -> (before + 1).takeIf { it <= max }
+    AudioManager.ADJUST_LOWER -> (before - 1).takeIf { it >= 0 }
+    else -> null
+}
+
+/**
+ * ¿El + y el − ponen el nivel ([steppedLevel])? Solo en la familia Autochips y sin ir por tecla. Silenciado no: Android
+ * dice nivel 0 y «subir uno» de siempre es lo que regresa al volumen que había.
+ */
+internal fun setsLevel(family: String, byKey: Boolean, muted: Boolean): Boolean =
+    family == AUTOCHIPS_FAMILY && !byKey && !muted
+
+private const val AUTOCHIPS_FAMILY = "autochips"
+
+/**
+ * Cómo cambian el volumen los botones de LiteDash (barra, widget y volante). Automático = como siempre ([SystemVolume]);
+ * Tecla = aprieta la tecla de volumen como la perilla: para pantallas que siguen otro volumen (el del celular por
+ * Bluetooth, su propio chip) y donde mover el de Android no cambia el sonido (#136, reporte 7A828E).
+ */
+object VolumeKeys {
+    const val AUTO = 0
+    const val ANDROID = 1
+    const val KEY = 2
+    val CHOICES = listOf(AUTO, ANDROID, KEY)
+
+    fun chosen(context: Context): Int =
+        context.getSharedPreferences(PrefKeys.FILE, Context.MODE_PRIVATE).getInt(PrefKeys.VOLUME_KEYS, AUTO)
+
+    /** Sube al cambiar la opción: la barra y el widget vuelven a decidir si van por tecla. */
+    var version by mutableIntStateOf(0)
+        private set
+
+    fun changed() { version++ }
+}
+
+/**
+ * Con «Tecla de volumen» elegida a mano, ¿se enseña el nivel de Android? Sí, salvo donde Android no lleva nivel
+ * (volumen fijo) o lo lleva el MCU (NWD): en esas pantallas la tecla mueve el sonido y también el número de Android
+ * (#136: la perilla lo mueve), así que el número dice la verdad aunque no se pueda arrastrar.
+ */
+internal fun showsAndroidLevel(choice: Int, volumeFixed: Boolean, nwd: Boolean): Boolean =
+    choice == VolumeKeys.KEY && !volumeFixed && !nwd
+
+/** ¿Por tecla? Lo elegido manda; en Automático, por tecla con el volumen fijo para Android o en pantallas NWD. */
+internal fun volumeByKey(choice: Int, fixed: Boolean, nwd: Boolean): Boolean = when (choice) {
+    VolumeKeys.KEY -> true
+    VolumeKeys.ANDROID -> false
+    else -> fixed || nwd
+}
+
+/** Lo que debe medir el widget Volumen (a lo largo) para que quepa el botón de silencio junto a + y −. */
+private val MUTE_FITS = 200.dp
+
 /** El sistema lo manda al cambiar cualquier volumen; no está en el SDK público. */
 private const val VOLUME_CHANGED = "android.media.VOLUME_CHANGED_ACTION"
+private const val MUTE_CHANGED = "android.media.STREAM_MUTE_CHANGED_ACTION"
 /** Cuándo volver a leer el volumen del MCU tras apretar + o −. */
 private val MCU_REREAD_MS = longArrayOf(60, 250, 600)
 

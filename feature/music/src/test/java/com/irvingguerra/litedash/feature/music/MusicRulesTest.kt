@@ -307,6 +307,17 @@ class MusicRulesTest {
     }
 
     @Test
+    fun issue87_reportBC03AA_topwayLeavesTheOutputAloneWhileAndroidPlays() {
+        // #87 / BC03AA (TopWay con Z-Link): el aviso «Controla la música desde tu celular» pedía la fuente 8 cada vez
+        // que volvía a salir y le quitaba el sonido a Android Auto / CarPlay.
+        assertTrue(yieldsToAndroidAudio(HeadUnit.TOPWAY, androidAudio = true))
+        // Con solo el celular por el chip Bluetooth, Android no suena: se pide como siempre.
+        assertFalse(yieldsToAndroidAudio(HeadUnit.TOPWAY, androidAudio = false))
+        // Solo esa familia (regla 3: un arreglo por un reporte no se generaliza).
+        for (other in HeadUnit.entries.filter { it != HeadUnit.TOPWAY }) assertFalse(other.name, yieldsToAndroidAudio(other, androidAudio = true))
+    }
+
+    @Test
     fun issue13_thePhoneStartingToPlayAsksForTheAudioInputOnAutochips() {
         // #13 (Essgoo, 3FE18D y 664682): el celular ya sonaba, la pieza mostraba ⏸ y nadie pedía la entrada de audio.
         fun asks(
@@ -468,5 +479,32 @@ class MusicRulesTest {
         assertEquals(listOf("com.spotify.music"), openCandidates("com.spotify.music", "com.spotify.music", null, null))
         assertEquals(listOf("com.spotify.music"), openCandidates(null, "", "com.spotify.music", null))
         assertTrue(openCandidates(null, null, null, null).isEmpty())
+    }
+
+    // —— Música al encender ——
+
+    @Test
+    fun audit08A1_playOnAccLeavesNwdFactoryRadioAlone() {
+        // 08-A1: la FM de fábrica NWD se reanudó sola (el MCU oye la fuente 4): no se da play encima.
+        assertEquals(AccPlay.NWD_RADIO, accPlay(on = true, factoryChosen = false, playing = false, nwdRadio = true))
+        assertFalse(AccPlay.NWD_RADIO.played)
+        // Sin la radio (o fuera de las NWD, donde siempre es false) todo sigue como antes.
+        assertEquals(AccPlay.PLAY, accPlay(on = true, factoryChosen = false, playing = false, nwdRadio = false))
+        assertTrue(AccPlay.PLAY.played)
+        assertEquals(AccPlay.PLAYING, accPlay(on = true, factoryChosen = false, playing = true, nwdRadio = false))
+        assertEquals(AccPlay.FACTORY_CHOSEN, accPlay(on = true, factoryChosen = true, playing = false, nwdRadio = false))
+        assertEquals(AccPlay.OFF, accPlay(on = false, factoryChosen = false, playing = false, nwdRadio = true))
+        // El reporte dice el motivo; «ya sonaba» se queda igual que antes.
+        assertEquals("ya sonaba", AccPlay.PLAYING.note)
+        assertEquals("sonaba la radio FM", AccPlay.NWD_RADIO.note)
+    }
+
+    @Test
+    fun issue87_blindPlayYieldsToAndroidAudioOnTopWay() {
+        // El play del volante con Z-Link sonando no pide la fuente 8; el ▶ recién tocado en pantalla sí.
+        assertTrue(blindPlayYields(HeadUnit.TOPWAY, androidAudio = true, sinceAskedMs = 60_000))
+        assertFalse(blindPlayYields(HeadUnit.TOPWAY, androidAudio = true, sinceAskedMs = 100))
+        assertFalse(blindPlayYields(HeadUnit.TOPWAY, androidAudio = false, sinceAskedMs = 60_000))
+        for (other in HeadUnit.entries.filter { it != HeadUnit.TOPWAY }) assertFalse(other.name, blindPlayYields(other, true, 60_000))
     }
 }

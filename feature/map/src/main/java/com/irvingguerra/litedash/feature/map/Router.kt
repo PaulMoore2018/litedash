@@ -27,12 +27,14 @@ class Route(
     val alerts: List<RoadAlert> = emptyList(),
     /** Cuántos carriles hay a lo largo de la ruta (de las calles bajadas; para pintarlos en la vista Auto). */
     val lanes: RouteLanes = RouteLanes.NONE,
+    /** Salió de HERE (con tu clave, [HereRoute]): sus tiempos ya cuentan el tráfico y el crédito es de HERE. */
+    val here: Boolean = false,
 ) {
     val pointCount get() = points.size / 2
 
     /** La misma ruta terminando a [m] metros del destino; [moved] = no termina en la calle más cercana a él. */
     internal fun walking(m: Double, moved: Boolean) =
-        Route(points, distanceM, seconds, mainRoad, maneuvers, atM, atS, online, m, moved || m >= WALK_REST_M, limits, alerts, lanes)
+        Route(points, distanceM, seconds, mainRoad, maneuvers, atM, atS, online, m, moved || m >= WALK_REST_M, limits, alerts, lanes, here)
 
     /** El rumbo con que sale la ruta (grados desde el norte; null si no se mueve): orienta el mapa antes de la primera lectura del GPS. */
     val startBearing: Float? get() {
@@ -134,7 +136,7 @@ class Router internal constructor(
 ) {
     constructor(graph: RoadGraph) : this(graph, denseFits(graph.vertexCount), SPARSE_START)
 
-    /** ¿Se maneja por la izquierda? (Lo pone quien lo crea por el país de la región; o lo dice el mapa.) */
+    /** ¿Se maneja por la izquierda? Lo pone quien lo crea con [leftHandRegion]; se suma [RoadGraph.leftHand], hoy siempre false. */
     var leftHand = false
 
     private val room = Room()

@@ -3,6 +3,147 @@
 What people using LiteDash notice, in English. The full history (in Spanish) is in [CHANGELOG.md](CHANGELOG.md).
 Format [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Roundabouts read better:** "At the roundabout, take the third exit onto High Street" instead of "toward High Street:
+  exit 3" (Spanish and English; other languages stay as they are until their ordinals are translated).
+- **Route preview:** next to "Go", "Preview" drives the route by itself: the map moves and guidance speaks as if you
+  were driving, so you can watch it and hear the prompts before leaving. Choose the speed (1×, 2× or 4×) in Settings →
+  Apps → Navigation → Guidance. It ends by itself on arrival, with "End", or if the car starts moving; it does not count
+  toward your trip or move the speedometer.
+- **Map background:** the free space now has the search button and Home and Work, like the Map widget: before, a page
+  with the map as its background had no way to look for a destination.
+- **Avoid toll roads (HERE routes):** a new switch under the HERE key. The "Toll booths" alert only warns you of a
+  booth ahead; it never changed the route.
+- **HERE map and routes (optional, with your own key):** in Settings → Apps → Navigation → Map look you can enter your
+  HERE API key (from your account at platform.here.com) and choose who draws the map: LiteDash, HERE or HERE satellite.
+  - **The HERE map** has more detail (roads, buildings, areas), day or night following your theme, in the widget, full
+    screen, as the background and in guidance; HERE satellite is the photo alone. You choose HERE's style
+    (Standard, Muted or Terrain) and how vivid its colours are (as is, soft, faint or grey). Street names, places, shops and other
+    points of interest and, up close, house numbers are written by LiteDash on top, always the right way up: the map
+    turns with your heading, so names painted into the images came out upside down. The names come from HERE as data,
+    on a count of their own in your HERE account. It needs internet and does not use your offline maps; the view of
+    your car stays the same.
+  - **Routes with HERE traffic:** with internet, the route comes from HERE with the traffic at that moment (the arrival
+    time already counts it), with speed limits and exit signs. Without internet, or if HERE does not answer, it is
+    planned as usual. It has its own switch, and HERE routes have no speed bump, stop sign or speed camera alerts.
+  - It is off by default and LiteDash ships no key: without yours nothing is requested from HERE. The key is stored
+    only on your screen, and the usage counts on your HERE account. The privacy policy explains it.
+## [1.14.28] - 2026-12-22
+
+### Fixed
+- **Voice guidance:** an instruction is no longer repeated several times when you enter a roundabout slowly or wait to turn (like "Take exit 2 at the roundabout" four times in a row). Each turn is said once from afar and once right at it.
+
+## [1.14.27] - 2026-12-22
+
+### Changed
+- **More useful Music reports:** the report now says what the phone has connected over Bluetooth (music, control and calls) and whether each song notice said "playing" or "paused". It helps with the cases where the song shows but there is no sound.
+
+## [1.14.26] - 2026-12-22
+
+### Fixed
+- **TopWay screens with Android Auto or CarPlay (ZLink):** pressing play from the steering wheel with the Bluetooth method no longer takes the sound away from what is playing.
+
+### Changed
+- **Estimated fuel economy with "Engine size":** its help now says it is an estimate meant for gasoline engines, and in the Workshop the reading is called **"Air flow (estimated)"** so it isn't mistaken for a sensor's.
+
+## [1.14.25] - 2026-12-21
+
+### Changed
+- **Volume with "Volume key":** the bar and the widget now show the volume number (before, only + and −) and add a **mute** button, which presses the mute key just like your screen does.
+
+## [1.14.24] - 2026-12-21
+
+### Added
+- **Fuel economy on cars without an air flow sensor.** If your car reports neither air flow nor fuel rate, Workshop → Adapter now shows **"Engine size"**: enter its liters and LiteDash estimates fuel economy (instant and trip) from intake pressure. It is an estimate, meant for gasoline engines.
+
+## [1.14.23] - 2026-12-21
+
+### Fixed
+- **Workshop (OBD): readings were missing on cars with more than one computer.** If the transmission or another module answered before the engine, LiteDash only took its list and was left with rpm, speed and temperature. It now adds up what all of them offer: intake pressure, load, throttle, fuel trims and, if your car gives it, fuel economy are back.
+
+### Changed
+- **Engine hours in the top bar:** tapping them without the adapter connected opens "Trips and hours" with the hour meter and "Service done" already in view.
+
+## [1.14.22] - 2026-12-21
+
+### Changed
+- **Engine hours in the top bar:** tapping them without the adapter connected opens the Workshop on "Trips and hours", where the hour meter is (it used to open on "Adapter").
+- **Volume widget:** its "How volume changes" button now lands right on that option, with no scrolling.
+- In Spanish, "Música al encender" is now called "Música al encender el auto".
+
+## [1.14.21] - 2026-12-21
+
+### Fixed
+- **Android Auto / CarPlay without pauses on TopWay head units**: with the Bluetooth method, LiteDash asked for the Bluetooth audio input every time the "Control the music from your phone" notice showed up, taking the sound away from whatever was already playing on the unit (Z-Link with Android Auto or CarPlay). Now it leaves the output alone while the unit is playing; to hear Bluetooth, tap the notice (#87).
+
+## [1.14.20] - 2026-12-21
+
+### Added
+- **Your map apps, straight into a widget:** Add widget → Navigation and calls lists your installed map apps. One tap puts that app live in a window on your home screen (where the screen allows freeform windows, Android 10 or newer).
+- **Spoken speed cameras without a route, optional:** with "Speed cameras" and voice guidance on, "Announce speed cameras without a route" shows up. Turn it off to keep the voice for guidance only.
+
+### Changed
+- **Settings → Navigation:** navigation has its own section in the Settings menu, with the tabs Map, Offline and Guidance. It used to live inside Apps.
+- **Workshop:** "Adapter and trips" is now two tabs, "Adapter" and "Trips and hours" (0–60, trips, engine hours and the top bar readings).
+- **"Volume buttons" is now "How volume changes"**, and the Volume widget's gear takes you there when the number goes up but the sound does not.
+- **"Speak while guiding" is now "Voice guidance"**, and its help says when speed cameras are announced.
+- **The Workshop's "Top bar" is now "Car data next to the clock".**
+- **Service:** the reminder by date and the one by engine hours now point to each other, and the hours notice reads "Service is due (engine hours)".
+- **Trip economy:** the gauge explains since when it averages and when it starts over.
+- **Settings menu:** it shows in full without scrolling on more screens.
+- Clearer wording in the CAN box report, parked mode, lanes, open doors and the steps to turn on freeform windows.
+
+## [1.14.19] - 2026-12-21
+
+### Fixed
+- **Map on long curves:** with no route, the map turned in jumps. Now it turns smoothly.
+- **Map compass on "Automatic":** while driving the map turned but the needle kept pointing up. Now it always shows north.
+- **Music on power-up (NWD screens):** it no longer presses play over the factory radio when the radio resumed on its own.
+- **Tires with a USB receiver:** if you swapped a sensor while LiteDash was closed, a false slow-leak warning could show. That tire's history now starts over.
+- **"Service due" notice:** it no longer shows with the scanner module off.
+- **"App in a window" widget on Android 6 to 9:** it now says clearly that it needs Android 10 or newer.
+- **Online route:** it no longer repeats the request when the server says there are too many.
+
+### Changed
+- **Volume buttons:** on Android 14 or newer, a note says "Volume key" can't change the volume there.
+- **"App in a window" widget:** if you tapped "Try anyway", you can now undo it from the widget's gear.
+- **Top bar:** with Engine hours off, it warns that picking a third reading removes its hours from the bar.
+
+## [1.14.18] - 2026-12-21
+
+### Fixed
+- **Volume on Autochips screens (8227L and similar):** the + and − buttons on the bar, the widget and the steering
+  wheel raised the number but not the sound. Now they set the level the same way dragging the bar does.
+- **Speed limit beep with the factory radio playing (NWD screens):** on some of them you heard silence instead of the
+  beep, because the screen took a while to let go of the radio. Now LiteDash waits for it and beeps again.
+- **Your car with the system in Arabic, Persian and other languages with their own digits:** the 3D car didn't show
+  up. Now it does.
+- **"Choose LiteDash" as home:** on screens where Android fails to ask, the app no longer closes.
+
+### Changed
+- Problem reports carry more data about tires, the CAN box and Z-Link, so we can help you faster.
+
+## [1.14.17] - 2026-12-20
+
+### Changed
+- Problem reports now say whether the volume key LiteDash presses got through or your screen blocked it, so we can help you faster with volume issues.
+
+## [1.14.16] - 2026-12-20
+
+### Added
+- **Volume buttons** (Settings → Apps → Music): choose how the bar, the widget and the steering wheel change the volume. **Auto** (as before), **Android volume** or **Volume key**: LiteDash presses the key like the knob does. For screens where the number goes up but the sound doesn't, for example when they follow your phone's volume.
+
+## [1.14.15] - 2026-12-20
+
+### Fixed
+- **Workshop:** some cars don't report the engine, intake, outside air or oil temperature, and the adapter sent a
+  filler value that LiteDash showed as 215 °C, with the engine-hot alert. Now that reading is simply not shown.
+- **Online route when recalculating:** if there was no nearby road going your way, the recalculation failed. Now it
+  asks again without your direction, and the start is only looked for on roads within 50 m (before it could start on
+  a road far away).
+
 ## [1.14.14] - 2026-12-17
 
 ### Changed

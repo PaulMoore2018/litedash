@@ -20,8 +20,7 @@ import kotlin.math.sinh
 import kotlin.math.sqrt
 import kotlin.math.tan
 
-// Cuentas del mapa sin Android (se prueban con JUnit). Basado en LiveMapView de StradaOS
-// (GPL-3.0, https://github.com/stradaos): Web Mercator a mano; las teselas, vectoriales de OpenFreeMap.
+// Cuentas del mapa sin Android (se prueban con JUnit): Web Mercator a mano; las teselas, vectoriales de OpenFreeMap.
 
 /** Lo más cerca que llega el minimalista ([TileSource.maxZoom]) y lo más lejos que se aleja con los dedos. */
 const val MAX_ZOOM = 20
@@ -60,7 +59,8 @@ internal fun shortTurn(from: Float, to: Float): Float = ((to - from) % 360f + 54
  * El rumbo con el que gira la vista, con banda muerta: un cambio de menos de [HEADING_DEADBAND_DEG] contra el que ya se
  * ve se ignora (yendo derecho el GPS baila unos grados y el mapa temblaba). Al rebasarla ya va girando: mientras el
  * rumbo siga hacia el mismo lado se sigue lectura por lectura (una curva larga gira seguido, sin tirones); si se
- * regresa, vuelve a esperar la banda. Sin rumbo nuevo, sin rumbo; el primero entra directo. Guarda lo visto en [hold].
+ * regresa, vuelve a esperar la banda. La misma lectura repetida (otra composición) no cambia nada. Sin rumbo nuevo,
+ * sin rumbo; el primero entra directo. Guarda lo visto en [hold].
  */
 fun steadyHeading(hold: HeadingHold, fresh: Float?): Float? {
     val shown = hold.shown
@@ -71,6 +71,7 @@ fun steadyHeading(hold: HeadingHold, fresh: Float?): Float? {
             val d = shortTurn(shown, fresh)
             val side = if (d > 0f) 1 else if (d < 0f) -1 else 0
             when {
+                side == 0 -> Unit
                 hold.turn != 0 && side == hold.turn -> hold.shown = fresh
                 abs(d) >= HEADING_DEADBAND_DEG -> { hold.shown = fresh; hold.turn = side }
                 else -> hold.turn = 0
@@ -146,14 +147,16 @@ internal class ViewRequests {
 enum class TileResponse { OK, NOT_MODIFIED, EMPTY, SLOW_DOWN, BLOCKED, FAILED }
 
 /**
- * 204/404 = ahí no hay nada (no se pregunta en un día); 429/503 = calma unos minutos; 403/418 = nos
- * bloquearon: la política de OSM pide dejar de pedir (una hora); lo demás, reintentar al rato.
+ * 204/404 = ahí no hay nada (no se pregunta en un día); 429/503 = calma unos minutos, igual que 401 (la clave de HERE
+ * no sirve); 403/418 = nos bloquearon: la política de OSM pide dejar de pedir (una hora); lo demás, reintentar al rato.
  */
 fun tileResponse(code: Int): TileResponse = when (code) {
     200 -> TileResponse.OK
     304 -> TileResponse.NOT_MODIFIED
     204, 404 -> TileResponse.EMPTY
-    429, 503 -> TileResponse.SLOW_DOWN
+    // 401: la clave de HERE no sirve (mal escrita, dada de baja o recién creada y aún sin activar): no se insiste con cada
+    // tesela a los 20 s, pero tampoco se espera una hora; en unos minutos se prueba otra vez.
+    401, 429, 503 -> TileResponse.SLOW_DOWN
     403, 418 -> TileResponse.BLOCKED
     else -> TileResponse.FAILED
 }

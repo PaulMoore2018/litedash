@@ -3,12 +3,14 @@ package com.irvingguerra.litedash
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.provider.Settings
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,6 +23,9 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -105,6 +110,7 @@ fun MusicModeSettings(d: Dependencies) {
         MusicMode.APP -> SettingsCard(stringResource(R.string.music_app_title)) { MusicSettings(d) }
     }
     PlayOnAccCard(d)
+    VolumeKeysCard(d)
     // El ecualizador del amplificador vale para todo lo que suena: en cualquier método (solo pantallas NWD).
     EqualizerCard(d)
 }
@@ -120,6 +126,48 @@ private fun PlayOnAccCard(d: Dependencies) {
             // Cambia un componente en el PackageManager: fuera del hilo principal y uno a la vez.
             scope.launch(Dispatchers.IO) { BootLaunch.syncLock.withLock { BootLaunch.sync(context, BootLaunch.wanted(context)) } }
         }, stringResource(R.string.play_on_acc_help))
+    }
+}
+
+/** Llegaron desde el engrane del widget Volumen: la tarjeta «Cómo cambia el volumen» se trae a la vista una vez. */
+private var showVolumeKeys = false
+
+/** Ajustes → Apps → Música con «Cómo cambia el volumen» a la vista (queda al final; con Archivos, debajo de la biblioteca). */
+internal fun openVolumeKeys() {
+    showVolumeKeys = true
+    openMusicSettings()
+}
+
+/** «Cómo cambia el volumen»: Automático, el volumen de Android o la tecla de volumen como la perilla ([VolumeKeys]). */
+@Composable
+private fun VolumeKeysCard(d: Dependencies) {
+    val intoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(Unit) {
+        if (!showVolumeKeys) return@LaunchedEffect
+        showVolumeKeys = false
+        // Un cuadro después: la tarjeta ya tiene su lugar en la lista.
+        withFrameNanos { }
+        intoView.bringIntoView()
+    }
+    Box(Modifier.bringIntoViewRequester(intoView)) { VolumeKeysCardBody(d) }
+}
+
+@Composable
+private fun VolumeKeysCardBody(d: Dependencies) {
+    SettingsCard(stringResource(R.string.volume_keys), stringResource(R.string.volume_keys_help)) {
+        Segmented(
+            VolumeKeys.CHOICES.map { it to stringResource(when (it) {
+                VolumeKeys.ANDROID -> R.string.volume_keys_android
+                VolumeKeys.KEY -> R.string.volume_keys_key
+                else -> R.string.volume_keys_auto
+            }) },
+            d.prefs.volumeKeys,
+            { d.prefs.volumeKeys = it; VolumeKeys.changed() },
+        )
+        // Android 14+ no deja apretar la tecla (SecurityException): la opción se queda, pero se dice (B2).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            Label(stringResource(R.string.volume_keys_key_blocked), Typography.small, LocalColors.current.textMuted)
+        }
     }
 }
 
@@ -328,20 +376,16 @@ internal fun AppPicker(
 }
 
 /**
- * Ajustes → Apps → Navegación → "Tu app de mapas" (con "App de mapas" elegido): las apps de navegación instaladas
+ * Ajustes → Navegación → "Tu app de mapas" (con "App de mapas" elegido): las apps de navegación instaladas
  * (las conocidas primero y luego cualquiera que abra una dirección) y «Otra app…» para la que no se anuncia; la marcada
  * es la que se abre. Solo se compone con «App de mapas» elegido: con el mapa de LiteDash no se guarda nada al mirar.
  */
 @Composable
 fun MapAppSettings(d: Dependencies) {
-    val context = LocalContext.current
     val apps = rememberApps(d.apps).orEmpty()
-    // Se vuelve a buscar cuando cambian las apps instaladas.
-    val detected by produceState(emptySet<String>(), apps) { value = withContext(Dispatchers.IO) { navigationPackages(context) } }
+    val found = rememberNavigationApps(apps)
     val selected = mapApp(d, apps)
-    val mapApps = remember(apps, detected, selected) {
-        val known = NAVIGATION_PACKAGES.mapNotNull { pkg -> apps.firstOrNull { it.pkg == pkg } }
-        val found = known + apps.filter { it.pkg in detected && known.none { k -> k.pkg == it.pkg } }.distinctBy { it.pkg }
+    val mapApps = remember(found, selected) {
         // La elegida (también con «Otra app…») se ve marcada: en su lugar si su app ya está, si no al final.
         if (selected == null) found
         else found.map { if (it.pkg == selected.pkg) selected else it } + listOfNotNull(selected.takeIf { s -> found.none { it.pkg == s.pkg } })
@@ -379,6 +423,18 @@ internal fun AllowNotificationsButton(d: Dependencies, wanted: Boolean) {
 /** El acceso a avisos de Android; donde la pantalla no trae esa pantalla, sus Ajustes para buscarlo (05-A4). */
 internal fun openNotificationAccess(context: Context, d: Dependencies) {
     if (!d.music.requestPermission()) openSystemScreen(context, Intent(Settings.ACTION_SETTINGS))
+}
+
+/** De [apps], las de navegación: las conocidas primero ([NAVIGATION_PACKAGES]) y luego las demás que abren direcciones. */
+@Composable
+internal fun rememberNavigationApps(apps: List<App>): List<App> {
+    val context = LocalContext.current
+    // Se vuelve a buscar cuando cambian las apps instaladas.
+    val detected by produceState(emptySet<String>(), apps) { value = withContext(Dispatchers.IO) { navigationPackages(context) } }
+    return remember(apps, detected) {
+        val known = NAVIGATION_PACKAGES.mapNotNull { pkg -> apps.firstOrNull { it.pkg == pkg } }
+        known + apps.filter { it.pkg in detected && known.none { k -> k.pkg == it.pkg } }.distinctBy { it.pkg }
+    }
 }
 
 /** Las apps instaladas que abren una dirección ("geo:") o son de mapas. Consulta a Android: fuera del hilo principal. */

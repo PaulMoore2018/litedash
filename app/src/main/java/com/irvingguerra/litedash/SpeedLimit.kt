@@ -379,17 +379,46 @@ internal suspend fun wholeBeep(block: suspend () -> Unit) = withContext(NonCance
  * El pitido sin dejar callada la radio de fábrica de las NWD (#134, reporte 43BF29): su MCU le quita la fuente a la radio
  * para que suene Android y no se la devuelve. Solo en la familia NWD: si oía la radio antes del pitido y después ya no, se
  * le devuelve como al dar play (se revisa dos veces aparte, sin detener al que pita: el MCU tarda en cambiar).
+ *
+ * Con la radio sonando ese primer pitido no se oye (reporte 78E675: un segundo de silencio): el MCU tarda más en pasar a
+ * Android que lo que dura el tono. Si al acabar el tono sigue oyendo la radio, se espera a que la suelte ([leftWithin])
+ * y se pita otra vez; si no la suelta, nada.
+ * Todo dentro de [wholeBeep]: la consulta de antes del pitido se podía cancelar con otra lectura y el pitido ya contado
+ * por [OverBeep] no sonaba.
  */
-private suspend fun BeepSound.beepKeepingRadio(context: Context) {
+private suspend fun BeepSound.beepKeepingRadio(context: Context) = wholeBeep {
     val radio = withContext(Dispatchers.IO) { SystemVolume.nwd(context) && NwdRadioSource.heard(context) }
     beep()
-    if (radio) radioGuard.launch {
+    if (!radio) return@wholeBeep
+    // Que acabe el primer tono: si para entonces el MCU ya soltó la radio, se oyó (o casi) y no se repite.
+    delay(BEEP_MS.toLong())
+    val waited = withContext(Dispatchers.IO) { leftWithin(RADIO_LEAVE_MS, RADIO_POLL_MS) { NwdRadioSource.heard(context) } }
+    if (waited != null && waited > 0) beep()
+    radioGuard.launch {
         for (wait in RADIO_CHECKS_MS) {
             delay(wait)
             if (NwdRadioSource.giveBackIfTaken(context)) return@launch
         }
     }
 }
+
+/**
+ * Espera a que [heard] deje de ser cierto, preguntando cada [pollMs] y a lo más [capMs]. Lo que esperó (0 si ya no lo
+ * era al llegar), o null si no dejó de serlo a tiempo.
+ */
+internal suspend fun leftWithin(capMs: Long, pollMs: Long, heard: () -> Boolean): Long? {
+    var waited = 0L
+    while (heard()) {
+        if (waited >= capMs) return null
+        delay(pollMs)
+        waited += pollMs
+    }
+    return waited
+}
+
+/** Cuánto se espera a que el MCU de las NWD suelte la radio tras el primer pitido, y cada cuánto se pregunta. */
+private const val RADIO_LEAVE_MS = 1_500L
+private const val RADIO_POLL_MS = 100L
 
 /** Donde corre la revisión de la fuente tras el pitido (unos segundos, en otro hilo). */
 private val radioGuard = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -467,7 +496,7 @@ internal val LIMIT_SIGN_SMALL = 46.dp
 /** La distancia de la frase de «Probar la voz». */
 private const val VOICE_TEST_M = 200.0
 
-/** Ajustes → Apps → Navegación → Guía: el letrero del límite, cuándo se pone rojo, la voz y los avisos del camino. */
+/** Ajustes → Navegación → Guía: el letrero del límite, cuándo se pone rojo, la voz y los avisos del camino. */
 @Composable
 internal fun GuideSettings(d: Dependencies) {
     SettingsCard(stringResource(R.string.speed_limit_title), stringResource(R.string.speed_limit_help)) {
@@ -511,8 +540,9 @@ internal fun GuideSettings(d: Dependencies) {
             }
         }
     }
-    SettingsCard(stringResource(R.string.voice_guide), stringResource(R.string.voice_guide_help)) {
-        com.irvingguerra.litedash.core.ui.SwitchRow(stringResource(R.string.voice_guide_on), d.prefs.voiceGuide, { d.prefs.voiceGuide = it })
+    // El interruptor se llama como la función («Guía por voz»): también dice los radares sin ruta, no solo «al guiar».
+    SettingsCard {
+        com.irvingguerra.litedash.core.ui.SwitchRow(stringResource(R.string.voice_guide), d.prefs.voiceGuide, { d.prefs.voiceGuide = it }, help = stringResource(R.string.voice_guide_help))
         // Sin motor de voz la guía se queda callada (#88): se dice aquí y se lleva a instalar o elegir uno.
         val context = LocalContext.current
         val engines = remember { mutableStateOf(true) }
@@ -538,6 +568,10 @@ internal fun GuideSettings(d: Dependencies) {
                 if (!openSystemScreen(context, android.content.Intent(VOICE_SETTINGS))) openSystemScreen(context, android.content.Intent(android.provider.Settings.ACTION_SETTINGS))
             })
         }
+    }
+    SettingsCard(stringResource(R.string.guide_preview), stringResource(R.string.guide_preview_help)) {
+        com.irvingguerra.litedash.core.ui.Label(stringResource(R.string.guide_preview_speed), com.irvingguerra.litedash.core.ui.Typography.label, com.irvingguerra.litedash.core.ui.LocalColors.current.textMuted)
+        com.irvingguerra.litedash.core.ui.Segmented(PREVIEW_SPEEDS.map { it to "$it×" }, previewFactor(d.prefs.previewSpeed), { d.prefs.previewSpeed = it })
     }
     SettingsCard(stringResource(R.string.guide_lanes), stringResource(R.string.guide_lanes_help)) {
         com.irvingguerra.litedash.core.ui.SwitchRow(stringResource(R.string.guide_lanes_on), d.prefs.guideLanes, { d.prefs.guideLanes = it })

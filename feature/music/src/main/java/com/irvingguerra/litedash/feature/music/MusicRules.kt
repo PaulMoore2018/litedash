@@ -171,6 +171,24 @@ internal fun phoneStartAsks(
 internal const val PHONE_START_GAP_MS = 60_000L
 
 /**
+ * ¿Se deja en paz la salida de audio aunque toque pedir la entrada del Bluetooth por el aviso «Controla la música desde
+ * tu celular»? En TopWay, si Android ya suena ([androidAudio]): es otra app de la pantalla (Z-Link con Android Auto o
+ * CarPlay, que no publica sesión) y pedir la fuente 8 al MCU le quitaba el sonido cada vez que el aviso volvía a salir
+ * (#87; reporte BC03AA: fuente 8 a los 30 s y otra vez a los 134 s con Z-Link vivo). La música del chip Bluetooth no
+ * pasa por Android, así que con solo el celular sonando esto es falso. Solo esa familia (regla 3) y nunca cuando la
+ * persona toca el aviso ([askBluetoothSound]).
+ */
+internal fun yieldsToAndroidAudio(family: HeadUnit, androidAudio: Boolean): Boolean = family == HeadUnit.TOPWAY && androidAudio
+
+/**
+ * ¿Un play sin canal (la música se controla desde el celular) deja en paz la salida de audio? Como en el aviso
+ * ([yieldsToAndroidAudio], #87), pero solo si llega a ciegas (el volante): el ▶ tocado en la pantalla hace menos de
+ * [ASKED_MS] ([sinceAskedMs]) es la persona pidiéndolo y siempre pide, igual que el toque al aviso.
+ */
+internal fun blindPlayYields(family: HeadUnit, androidAudio: Boolean, sinceAskedMs: Long): Boolean =
+    sinceAskedMs >= ASKED_MS && yieldsToAndroidAudio(family, androidAudio)
+
+/**
  * ¿Se pospone abrir la app de fábrica encima de LiteDash? Con el auto en movimiento, siempre. Sin dato de velocidad
  * ([speedUnknown]: ningún widget usa el GPS ni hay OBD) también, salvo que la persona acabe de tocar el aviso «Controla
  * la música desde tu celular» o el ▶ de la pieza en la pantalla ([asked]): está viendo la pantalla y pide justo eso
@@ -287,11 +305,6 @@ internal fun bluetoothSounds(phonePlaying: Boolean, androidAudio: Boolean, other
     if (!phonePlaying) null else androidAudio && !othersPlaying
 
 /**
- * El grupo del Bluetooth: todas las apps que tocan la música del celular (el AVRCP de Android, la de marca, la enlazada,
- * las de marca conocidas y las del Bluetooth de Android aunque no se haya hallado su servicio). Una sesión de cualquiera
- * de ellas sonando es el Bluetooth, no "otra app" (reporte E3F104: com.android.bluetooth sonando se tomaba por otra).
- */
-/**
  * Las sesiones que una pieza aún no toma pero podría tomar en cuanto traigan canción o suenen: se vigilan para volver a
  * elegir entonces. Con app fija sin sesión propia, las de quien toca por ella ([standIns]; #13: en la Essgoo la canción
  * del celular llegaba después de elegir y la pieza se quedaba sin sesión hasta cambiar de pestaña); sin app fija y sin
@@ -323,6 +336,11 @@ internal fun <T> withExtras(
     return if (all.any { pkg(it) == pkg(av) }) all else all + av
 }
 
+/**
+ * El grupo del Bluetooth: todas las apps que tocan la música del celular (el AVRCP de Android, la de marca, la enlazada,
+ * las de marca conocidas y las del Bluetooth de Android aunque no se haya hallado su servicio). Una sesión de cualquiera
+ * de ellas sonando es el Bluetooth, no "otra app" (reporte E3F104: com.android.bluetooth sonando se tomaba por otra).
+ */
 internal fun bluetoothGroup(avrcp: String?, brand: String?, linked: String?): List<String> =
     listOfNotNull(avrcp, brand, linked) + HeadUnit.bluetoothApps + BluetoothAvrcp.ANDROID_PACKAGES
 
@@ -418,3 +436,26 @@ internal fun openCandidates(controller: String?, song: String?, modeApp: String?
  * `com.tw.bt` (en una TopWay con AVRCP de Android no se ofrece; riesgo 1 del inventario de perfiles, sin cambiar).
  */
 internal fun bluetoothAppOf(avrcp: String?, linked: String?, known: String?): String? = avrcp ?: linked ?: known
+
+/** Qué hizo «Música al encender» ([played]) y por qué, para el reporte de encendido ([note]). */
+enum class AccPlay(val played: Boolean, val note: String) {
+    PLAY(true, ""),
+    OFF(false, "apagada"),
+    FACTORY_CHOSEN(false, "la elegida es de fábrica"),
+    PLAYING(false, "ya sonaba"),
+    NWD_RADIO(false, "sonaba la radio FM"),
+    FAILED(false, "falló"),
+}
+
+/**
+ * La decisión de «Música al encender»: play solo si está prendida ([on]), la elegida no es Bluetooth/FM de fábrica
+ * ([factoryChosen]) y nada suena ([playing]). [nwdRadio]: en las NWD el MCU oye la radio de fábrica (08-A1: se reanuda
+ * sola al prender, sin sesión ni audio de Android, y el play la callaba); en las demás familias siempre es false.
+ */
+internal fun accPlay(on: Boolean, factoryChosen: Boolean, playing: Boolean, nwdRadio: Boolean): AccPlay = when {
+    !on -> AccPlay.OFF
+    factoryChosen -> AccPlay.FACTORY_CHOSEN
+    playing -> AccPlay.PLAYING
+    nwdRadio -> AccPlay.NWD_RADIO
+    else -> AccPlay.PLAY
+}

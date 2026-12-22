@@ -25,6 +25,7 @@ import com.irvingguerra.litedash.feature.dashboard.DashboardStore
 import com.irvingguerra.litedash.feature.dashboard.bareClockAndVolume
 import com.irvingguerra.litedash.feature.dashboard.Tile
 import com.irvingguerra.litedash.feature.dashboard.TileTypes
+import com.irvingguerra.litedash.feature.map.HereMaps
 import com.irvingguerra.litedash.feature.map.MapLook
 import java.util.Locale
 import kotlin.properties.ReadWriteProperty
@@ -79,6 +80,9 @@ internal object PrefKeys {
     /** Ya se pasó la app propia de los widgets Android Auto / CarPlay y Teléfono, y el aspecto del Mapa, a lo de toda la app ([Preferences.adoptWidgetApps]). */
     const val WIDGET_APPS_ADOPTED = "widget_apps_adopted"
     const val MAP_LOOK = "map_look"
+    const val HERE_KEY = "here_key"
+    const val HERE_ROUTES = "here_routes"
+    const val HERE_AVOID_TOLLS = "here_avoid_tolls"
     const val GUIDE_MAP_NORTH = "guide_map_north"
     const val GUIDE_CAR_VIEW = "guide_car_view"
     const val SPEED_LIMIT = "speed_limit"
@@ -89,9 +93,11 @@ internal object PrefKeys {
     const val ALERT_STOPS = "alert_stops"
     const val ALERT_BUMPS = "alert_bumps"
     const val ALERT_CAMERAS = "alert_cameras"
+    const val ALERT_CAMERAS_FREE = "alert_cameras_free"
     const val ALERT_TOLLS = "alert_tolls"
     const val VOICE_GUIDE = "voice_guide"
     const val GUIDE_LANES = "guide_lanes"
+    const val PREVIEW_SPEED = "preview_speed"
     const val MUSIC_APP = "music_app"
     const val DRIVER_NAME = "driver_name"
     const val HOME_ADDRESS = "home_address"
@@ -119,6 +125,7 @@ internal object PrefKeys {
     const val ENGINE_ALERTS = "engine_alerts"
     const val FUEL_SHOW = "fuel_show"
     const val FUEL_TANK_L = "fuel_tank_l"
+    const val ENGINE_LITERS = "engine_liters"
     const val TOP_CAR_DATA = "top_car_data"
     const val ENGINE_HOURS = "engine_hours"
     const val ENGINE_SERVICE_H = "engine_service_h"
@@ -153,6 +160,7 @@ internal object PrefKeys {
     const val STATS = "anonymous_stats"
     const val HIDE_STATUS_BAR = "hide_status_bar"
     const val KEEP_SCREEN_ON = "keep_screen_on"
+    const val VOLUME_KEYS = "volume_keys"
     const val INTERNET_RADIO = "internet_radio"
     const val RADIO_UNIFIED = "radio_unified"
     const val TIRES_ON_CAR = "tires_on_car"
@@ -711,6 +719,9 @@ class Preferences(context: Context) {
     var alertStops by bool(PrefKeys.ALERT_STOPS, true)
     var alertBumps by bool(PrefKeys.ALERT_BUMPS, true)
     var alertCameras by bool(PrefKeys.ALERT_CAMERAS, false)
+
+    /** Con [alertCameras] y la guía por voz: decir los radares también sin ruta (D#131). Prendido: así era desde la 1.14.9. */
+    var alertCamerasFree by bool(PrefKeys.ALERT_CAMERAS_FREE, true)
     var alertTolls by bool(PrefKeys.ALERT_TOLLS, true)
 
     /** La guía dice las vueltas, la llegada y los avisos con la voz de la pantalla (de fábrica sí). */
@@ -719,8 +730,30 @@ class Preferences(context: Context) {
     /** La guía muestra los carriles (cuáles sirven para la vuelta, en la tarjeta y en la vista Auto); de fábrica sí. */
     var guideLanes by bool(PrefKeys.GUIDE_LANES, true)
 
+    /** Qué tan rápido recorre la ruta la vista previa de la guía (1, 2 o 4 veces; de fábrica 2). */
+    var previewSpeed by int(PrefKeys.PREVIEW_SPEED, 2)
+
     /** El aspecto del mapa de LiteDash ([com.irvingguerra.litedash.feature.map.MapLook.encode]); null = el de fábrica. */
     var mapLook by string(PrefKeys.MAP_LOOK)
+
+    /**
+     * Tu clave de API de HERE, como la escribiste (Ajustes → Navegación → Aspecto del mapa); null = sin HERE, de
+     * fábrica. Se queda en esta pantalla: no va en el reporte ni en los Diseños, y solo viaja a HERE en cada pedido.
+     */
+    var hereKey by string(PrefKeys.HERE_KEY)
+
+    /** Con clave de HERE: las rutas salen primero de HERE, con el tráfico de ahora (de fábrica sí). */
+    var hereRoutes by bool(PrefKeys.HERE_ROUTES, true)
+
+    /** Pasa lo de HERE a quien lo usa ([HereMaps]): al arrancar y al cambiarlo en Ajustes. */
+    /** Las rutas de HERE evitan las carreteras de cuota (de fábrica no). */
+    var hereAvoidTolls by bool(PrefKeys.HERE_AVOID_TOLLS, false)
+
+    fun applyHere() = HereMaps.set(hereKey, hereRoutes, hereAvoidTolls)
+
+    init {
+        applyHere()
+    }
 
     /** La app de música de antes de la 1.4.116: solo se lee al arrancar para pasarla a `MusicRepository.preferred`, que es la que vale. Quitar cuando < 5 % de las pantallas esté antes de la 1.4.140 según docs/usuarios.py. */
     val musicApp: String? get() = p.getString(PrefKeys.MUSIC_APP, null)
@@ -870,6 +903,9 @@ class Preferences(context: Context) {
     /** Que la pantalla no se apague mientras LiteDash está a la vista (bandera de la ventana); apagado de fábrica. */
     var keepScreenOn by bool(PrefKeys.KEEP_SCREEN_ON, false)
 
+    /** Cómo cambian el volumen los botones de LiteDash ([VolumeKeys]); Automático de fábrica (como siempre). */
+    var volumeKeys by int(PrefKeys.VOLUME_KEYS, VolumeKeys.AUTO)
+
     /** Contar esta pantalla en las estadísticas anónimas (ver [Stats]); prendido de fábrica. */
     var stats by bool(PrefKeys.STATS, true)
 
@@ -896,11 +932,14 @@ class Preferences(context: Context) {
     /** Temperatura: automático (según idioma y región), °C o °F. */
     var tempUnits by mapped(PrefKeys.TEMP_UNITS, TempUnits::fromStored) { it.stored }
 
-    /** La gasolina en % (de fábrica) o en volumen con [fuelTankL] (Taller → Adaptador y viajes). */
+    /** La gasolina en % (de fábrica) o en volumen con [fuelTankL] (Taller → Adaptador). */
     var fuelShow by mapped(PrefKeys.FUEL_SHOW, FuelShow::fromStored) { it.stored }
 
     /** Tamaño del tanque en litros (0 = sin escribir); se escribe en galones con unidades de EE. UU. */
     var fuelTankL by float(PrefKeys.FUEL_TANK_L, 0f)
+
+    /** Cilindrada del motor en litros (0 = sin escribir): para estimar el consumo en autos sin sensor de flujo de aire. */
+    var engineLiters by float(PrefKeys.ENGINE_LITERS, 0f)
 
     /** Horómetro del Taller: cuenta las horas con el motor encendido (apagado de fábrica). */
     var engineHours by bool(PrefKeys.ENGINE_HOURS, false)
@@ -909,7 +948,7 @@ class Preferences(context: Context) {
     var engineServiceH by int(PrefKeys.ENGINE_SERVICE_H, 0)
 
     /**
-     * Los datos del auto que van en la barra de arriba, junto a la hora (Taller → Adaptador y viajes): señales de los
+     * Los datos del auto que van en la barra de arriba, junto a la hora (Taller → Viajes y horas): señales de los
      * medidores y el horómetro ([TOP_ENGINE_HOURS]), en su orden, hasta [TOP_CAR_DATA_MAX]. Vacía (de fábrica) = ninguno.
      */
     var topCarData by mapped(

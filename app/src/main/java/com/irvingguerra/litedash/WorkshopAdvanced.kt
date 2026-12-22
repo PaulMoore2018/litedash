@@ -87,7 +87,7 @@ private fun hueDistance(a: Color, b: Color): Float {
 /** Las señales que da este auto (las calculadas y el voltaje incluidos). */
 @Composable
 internal fun readableSignals(d: Dependencies): List<String> =
-    remember(d.obd.supported) { (Pids.map { it.signal } + DerivedSignals.map { it.signal }).distinct().filter(d.obd::canRead) }
+    remember(d.obd.supported, d.obd.engineLiters) { (Pids.map { it.signal } + DerivedSignals.map { it.signal }).distinct().filter(d.obd::canRead) }
 
 /**
  * Gráficas en vivo: una o dos señales de los últimos [SERIES_SECONDS] segundos. Al tocar
@@ -117,7 +117,7 @@ internal fun LiveCharts(d: Dependencies) {
             val (signal, points) = pair
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.size(8.dp).clip(CircleShape).background(colors[i]))
-                Label(stringResource(sensorName(signal)), Typography.body, maxLines = 1, modifier = Modifier.weight(1f))
+                Label(stringResource(sensorName(signal, d.obd.airEstimated)), Typography.body, maxLines = 1, modifier = Modifier.weight(1f))
                 // Tocando: el valor de ese momento ("—" donde aún no hay datos); si no, el de ahora.
                 val at = touch
                 val shown = if (at != null) pointAt(points, at) else points.lastOrNull()
@@ -152,7 +152,7 @@ internal fun LiveCharts(d: Dependencies) {
         }
         // Primero la gráfica (que se vea sin bajar) y luego qué datos mostrar.
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            for (s in signals) Button(stringResource(sensorName(s)), {
+            for (s in signals) Button(stringResource(sensorName(s, d.obd.airEstimated)), {
                 when {
                     s in chosen -> chosen.remove(s)
                     chosen.size < MAX_CHART_SIGNALS -> chosen += s

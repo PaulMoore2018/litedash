@@ -174,6 +174,7 @@ sealed interface Panel {
     data object Workshop : InSettings
     /** Ajustes abiertos en Apps (para enlazar la radio desde la radio en grande, o bajar tu estado desde la ruta). */
     data object AppsSettings : InSettings
+    data object NavigationSettings : InSettings
     /** Elegir qué dato muestra un medidor existente ([tileId]) o uno nuevo (null). */
     data class PickGauge(val tileId: String?, val back: Panel? = null) : Panel
     /** Estilo, color y demás de un velocímetro o medidor ([tileId]). */
@@ -991,7 +992,12 @@ fun Home(d: Dependencies, revision: Int, homePressed: Int) {
                                 onFinish = { editing = false },
                                 pages = d.dashboard,
                                 guide = guidePill,
-                                carData = if (carData) ({ TopCarData(d) { panel = Panel.Workshop } }) else null,
+                                carData = if (carData) ({
+                                    TopCarData(d) {
+                                        if (d.prefs.engineHours && TOP_ENGINE_HOURS in d.prefs.topCarData) openWorkshopHours()
+                                        panel = Panel.Workshop
+                                    }
+                                }) else null,
                             )
                             // Sin barra abajo (va al costado o está oculta) el tablero lleva su propio aire inferior
                             // (en pantallas sin barra de gestos las piezas quedaban pegadas al borde).
@@ -1047,6 +1053,29 @@ fun Home(d: Dependencies, revision: Int, homePressed: Int) {
                                             .hiddenWhen { expandedCovers },
                                     ) { GuideCards(d, session, Modifier.fillMaxSize()) { guideCardsH = it } }
                                 }
+                                // Sin guía, el mapa de fondo lleva ahí sus botones (la lupa, Casa y Trabajo): sin ellos no había
+                                // cómo buscar un destino desde una página con el mapa de fondo.
+                                val buttonsHole = if (session == null && !editing && d.dashboard.background == PageBackground.MAP) mapFocus(d.dashboard, board, rootSize) else null
+                                if (buttonsHole != null && boardNow != null) {
+                                    val density = LocalDensity.current
+                                    val app = externalMapApp(d, apps)
+                                    BackdropMapButtons(
+                                        d, external = app != null,
+                                        onOpen = {
+                                            if (app != null) actions.onNavigate(app)
+                                            else {
+                                                PlaceRequests.focus = true
+                                                expand(Expanded.MAP, null)
+                                            }
+                                        },
+                                        onPlace = { if (app != null) navigateTo(context, app, it) else PlaceRequests.fromAddress(it) },
+                                        modifier = Modifier
+                                            .offset { IntOffset((buttonsHole.left * rootSize.width - boardNow.left).roundToInt(), (buttonsHole.top * rootSize.height - boardNow.top).roundToInt()) }
+                                            .size(with(density) { (buttonsHole.width * rootSize.width).toDp() }, with(density) { (buttonsHole.height * rootSize.height).toDp() })
+                                            .graphicsLayer { translationX = pageShift.value }
+                                            .hiddenWhen { expandedCovers },
+                                    )
+                                }
                                 // Con varias páginas: los puntitos abajo; al acomodar, la barra de páginas.
                                 if (d.dashboard.pageCount > 1 && !editing && !expandedCovers) {
                                     // En el margen de abajo (sin barra abajo hay 10 dp libres); con la barra abajo, pegados a ella.
@@ -1073,7 +1102,7 @@ fun Home(d: Dependencies, revision: Int, homePressed: Int) {
                                                 ?: d.dashboard.shown.firstOrNull { it.type == TileTypes.MAP }
                                             MapExpanded(
                                                 d, from?.id, app, onPlace = { if (app != null) navigateTo(context, app, it) else PlaceRequests.fromAddress(it) }, onNavigate = { actions.onNavigate(app) },
-                                                onOffline = { openOfflineMaps(); panel = Panel.AppsSettings },
+                                                onOffline = { openOfflineMaps(); panel = Panel.NavigationSettings },
                                                 // «Ir»: la guía va a donde la llevan la pastilla y «Navegar» (si es aquí, este se queda).
                                                 onGo = { showGuide() },
                                                 close = close, modifier = Modifier.padding(6.dp),
@@ -1158,6 +1187,7 @@ fun Home(d: Dependencies, revision: Int, homePressed: Int) {
                             Panel.Updates, Panel.Report -> SettingsSection.SYSTEM
                             Panel.Workshop -> SettingsSection.WORKSHOP
                             Panel.AppsSettings -> SettingsSection.APPS
+                            Panel.NavigationSettings -> SettingsSection.NAVIGATION
                             Panel.TiresSettings -> SettingsSection.TIRES
                             Panel.PhoneSettings -> SettingsSection.PHONE
                             Panel.Language, Panel.Appearance -> SettingsSection.APPEARANCE
@@ -1197,7 +1227,7 @@ fun Home(d: Dependencies, revision: Int, homePressed: Int) {
                     is Panel.CustomizeImage -> CustomizeImagePanel(d, p.tileId, close = { panel = null })
                     is Panel.CustomizeMap -> CustomizeMapPanel(
                         d, p.tileId, close = { panel = null },
-                        openLook = { openMapLook(); panel = Panel.AppsSettings }, openOffline = { openOfflineMaps(); panel = Panel.AppsSettings },
+                        openLook = { openMapLook(); panel = Panel.NavigationSettings }, openOffline = { openOfflineMaps(); panel = Panel.NavigationSettings },
                     )
                     is Panel.CustomizeCar -> CustomizeCarPanel(d, p.tileId, close = { panel = null })
                     is Panel.CustomizeWidget -> CustomizeWidgetPanel(
@@ -1205,6 +1235,7 @@ fun Home(d: Dependencies, revision: Int, homePressed: Int) {
                         close = { panel = null },
                         onPickApp = { panel = Panel.PickApp(p.tileId, back = p) },
                         onPickWidget = { panel = Panel.PickWidget(p.tileId) },
+                        onSound = { openVolumeKeys(); panel = Panel.AppsSettings },
                         preview = { t -> CompositionLocalProvider(LocalCardLook provides homeLook, LocalWidgetPreview provides true) { TileContent(d, t, loaded, car, revision, actions) } },
                     )
                 }

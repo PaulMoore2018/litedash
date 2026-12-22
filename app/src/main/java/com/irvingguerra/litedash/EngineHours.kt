@@ -3,7 +3,10 @@ package com.irvingguerra.litedash
 import android.content.Context
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -12,6 +15,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -180,9 +185,22 @@ internal fun EngineHoursDatum(d: Dependencies) {
     TopDatum(Icons.engine, String.format(currentLocale(), "%.1f", tenths / 10f), stringResource(R.string.unit_hours), due)
 }
 
-/** Taller → Adaptador y viajes: prender el horómetro, ver las horas y el servicio cada N horas. */
+/** Taller → Viajes y horas: prender el horómetro, ver las horas y el servicio cada N horas. */
 @Composable
-internal fun EngineHoursCard(d: Dependencies) {
+internal fun EngineHoursCard(d: Dependencies, show: Boolean = false, onShown: () -> Unit = {}) {
+    // Llegaron tocando las horas de la barra de arriba: la tarjeta (queda debajo de los viajes) se trae a la vista una vez.
+    val intoView = remember { BringIntoViewRequester() }
+    if (show) LaunchedEffect(Unit) {
+        // Un cuadro después: la tarjeta ya tiene su lugar en la lista.
+        withFrameNanos { }
+        intoView.bringIntoView()
+        onShown()
+    }
+    Box(Modifier.bringIntoViewRequester(intoView)) { EngineHoursCardBody(d) }
+}
+
+@Composable
+private fun EngineHoursCardBody(d: Dependencies) {
     val c = LocalColors.current
     val prefs = d.prefs
     SettingsCard(stringResource(R.string.engine_hours)) {
@@ -205,6 +223,8 @@ internal fun EngineHoursCard(d: Dependencies) {
             prefs.engineServiceH,
             { if (it != prefs.engineServiceH) { prefs.engineServiceH = it; if (it > 0) store.newInterval() } },
         )
+        // El otro servicio (por fecha) vive en Recordatorios: que se sepa que son dos.
+        Label(stringResource(R.string.engine_service_by_date), Typography.small, c.textMuted)
         val every = prefs.engineServiceH
         if (every <= 0) return@SettingsCard
         val due = engineServiceDue(store.ms, store.serviceAtMs, every, 0L)
@@ -223,11 +243,14 @@ internal fun EngineHoursCard(d: Dependencies) {
     }
 }
 
+/** ¿Puede salir el aviso del servicio? Con el módulo OBD apagado no (06-A1): su ajuste vive en el Taller, que no se ve. */
+internal fun engineServiceBannerAllowed(obdModule: Boolean, hoursOn: Boolean, every: Int) = obdModule && hoursOn && every > 0
+
 /** Aviso en el inicio cuando toca el servicio por horas; «Hecho» empieza a contar otra vez. */
 @Composable
 fun EngineServiceBanner(d: Dependencies) {
     val every = d.prefs.engineServiceH
-    if (!d.prefs.engineHours || every <= 0) return
+    if (!engineServiceBannerAllowed(d.obdModule, d.prefs.engineHours, every)) return
     val store = rememberEngineHours()
     // Solo se vuelve a dibujar cuando cambia «toca o no», no con cada segundo contado.
     val due by remember(store, every) { derivedStateOf { engineServiceDue(store.ms, store.serviceAtMs, every, store.snoozeUntilMs) } }
