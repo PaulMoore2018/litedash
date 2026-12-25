@@ -57,6 +57,14 @@
     <string name="here_routes">Rutas con tráfico de HERE</string>
     <string name="here_avoid_tolls">Evitar carreteras de cuota</string>
     <string name="here_avoid_tolls_help">Las rutas de HERE buscan un camino sin peaje; si no hay otro, usan el que hay. No es lo mismo que el aviso «Casetas de cobro», que solo te avisa de una caseta adelante. Las rutas sin HERE (sin internet) no lo toman en cuenta.</string>
+    <string name="here_saver">Ahorro de datos de HERE</string>
+    <string name="here_saver_help">Pide las imágenes del mapa un nivel antes y las amplía: cerca de la cuarta parte de pedidos, con las líneas algo más suaves. La vista previa de una ruta usa el mapa de LiteDash.</string>
+    <string name="here_cap">Tope de HERE al mes</string>
+    <string name="here_cap_none">Sin tope</string>
+    <string name="here_cap_value">%1$,d</string>
+    <string name="here_usage">Este mes, en este equipo: %1$,d imágenes del mapa · %2$,d de nombres · %3$,d rutas.</string>
+    <string name="here_cap_help">HERE da 30,000 pedidos gratis al mes por servicio y cobra lo que pase. Al llegar a tu tope, el mapa vuelve a ser el de LiteDash hasta el mes siguiente. La cuenta es la de este equipo: la de HERE puede ir más adelante.</string>
+    <string name="here_cap_reached">Llegaste a tu tope de este mes: el mapa es el de LiteDash hasta el siguiente.</string>
     <string name="here_routes_help">Con internet, la ruta sale de HERE con el tráfico de este momento. Sin internet, o si HERE no contesta, se traza como siempre. Las rutas de HERE no traen avisos de topes, altos ni radares.</string>
     <string name="map_route_flow">Animar la ruta</string>
     <string name="map_route_flow_help">Las flechas de la ruta avanzan hacia donde vas. En pantallas con poca memoria se quedan quietas.</string>

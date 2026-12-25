@@ -109,4 +109,13 @@ class HereMapsTest {
         assertEquals("source=here", MapLook(source = MapSource.HERE).encode())
         assertEquals(HereTone.FULL, MapLook.parse("source=here;here_tone=nope").hereTone)
     }
+
+    @Test
+    fun dataSaverAsksOneLevelFurtherOut() {
+        // Las cuatro del 18 salen de la misma del 17: un pedido en vez de cuatro.
+        val origin = tileKey(17, 29280, 58600)
+        for (dx in 0..1) for (dy in 0..1) assertEquals(origin, hereOrigin(tileKey(18, 58560 + dx, 117200 + dy), HERE_SAVER_ZOOM))
+        // Más lejos no cambia nada.
+        assertEquals(tileKey(15, 7320, 14650), hereOrigin(tileKey(15, 7320, 14650), HERE_SAVER_ZOOM))
+    }
 }

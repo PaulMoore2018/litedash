@@ -25,6 +25,8 @@ class HereTiles(
     private val language: String? = null,
     private val style: HereStyle = HereStyle.EXPLORE,
     tone: HereTone = HereTone.FULL,
+    /** Lo más cerca que se piden imágenes ([HERE_SAVER_ZOOM] = con ahorro de datos). */
+    private val dataZoom: Int = HERE_DATA_ZOOM,
 ) : TileSource {
     // En disco va la imagen como llegó (el tono se aplica al leerla): una carpeta por estilo, no por tono.
     override val folder = when {
@@ -60,7 +62,11 @@ class HereTiles(
     /** De 512 px cuando la tesela mide en pantalla bastante más que 256. */
     private val large = sizePx > LARGE_FROM_PX
 
-    override fun origin(key: Long): Long = hereOrigin(key)
+    override fun origin(key: Long): Long = hereOrigin(key, dataZoom)
+
+    override val diskMax = HERE_DISK_BYTES
+    override val keepMs = HERE_KEEP_MS
+    override val service: HereService = HereService.MAP
 
     override fun url(origin: Long): String = hereTileUrl(origin, apiKey, night, satellite, large, language, style)
 
@@ -113,6 +119,9 @@ class HereLabelTiles(private val apiKey: String) : TileSource {
     override val gzip = true
     override val maxZoom = HERE_DRIVE_ZOOM
     override val downloads = HERE_LABEL_DOWNLOADS
+    override val diskMax = HERE_NAMES_DISK_BYTES
+    override val keepMs = HERE_KEEP_MS
+    override val service: HereService = HereService.NAMES
     override val staleFirst = true
 
     private val tiles = LruCache<Long, HereLabelTile>(TILES_KEPT)

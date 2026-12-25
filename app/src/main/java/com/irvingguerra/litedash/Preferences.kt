@@ -83,6 +83,8 @@ internal object PrefKeys {
     const val HERE_KEY = "here_key"
     const val HERE_ROUTES = "here_routes"
     const val HERE_AVOID_TOLLS = "here_avoid_tolls"
+    const val HERE_SAVER = "here_saver"
+    const val HERE_CAP = "here_cap"
     const val GUIDE_MAP_NORTH = "guide_map_north"
     const val GUIDE_CAR_VIEW = "guide_car_view"
     const val SPEED_LIMIT = "speed_limit"
@@ -749,10 +751,20 @@ class Preferences(context: Context) {
     /** Las rutas de HERE evitan las carreteras de cuota (de fábrica no). */
     var hereAvoidTolls by bool(PrefKeys.HERE_AVOID_TOLLS, false)
 
+    /**
+     * Ahorro de datos de HERE (de fábrica sí): las imágenes se piden un nivel antes (la cuarta parte de pedidos) y la
+     * vista previa de la ruta usa el mapa de LiteDash.
+     */
+    var hereSaver by bool(PrefKeys.HERE_SAVER, true)
+
+    /** Tope de pedidos a HERE al mes (0 = sin tope): al llegar, el mapa vuelve a ser el de LiteDash hasta el mes siguiente. */
+    var hereCap by int(PrefKeys.HERE_CAP, HERE_CAP_DEFAULT)
+
     fun applyHere() = HereMaps.set(hereKey, hereRoutes, hereAvoidTolls)
 
     init {
         applyHere()
+        HereUsage.start(context, hereCap)
     }
 
     /** La app de música de antes de la 1.4.116: solo se lee al arrancar para pasarla a `MusicRepository.preferred`, que es la que vale. Quitar cuando < 5 % de las pantallas esté antes de la 1.4.140 según docs/usuarios.py. */

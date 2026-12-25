@@ -30,9 +30,23 @@ object HereMaps {
         this.avoidTolls = avoidTolls
     }
 
+    /**
+     * Quién lleva la cuenta de los pedidos a HERE (la app: los suma por mes y los muestra en Ajustes); null = nadie.
+     * HERE cobra por pedido pasado el cupo gratis de cada servicio: sin esta cuenta no hay cómo saber cuánto llevas.
+     */
+    @Volatile var meter: ((HereService) -> Unit)? = null
+
+    /** Se hizo un pedido a [service] (contestado por HERE: también cuenta el «no ha cambiado»). */
+    fun count(service: HereService) {
+        meter?.invoke(service)
+    }
+
     /** A dónde llevan los créditos del mapa de HERE. */
     const val TERMS_URL = "https://legal.here.com/terms"
 }
+
+/** Los servicios de HERE que usa LiteDash, cada uno con su propio cupo: las imágenes del mapa, los nombres y las rutas. */
+enum class HereService { MAP, NAMES, ROUTES }
 
 /** De dónde sale el dibujo del mapa: el minimalista de LiteDash (de fábrica) o las teselas de HERE, de calles o de satélite. */
 enum class MapSource(val stored: String) { LITEDASH("litedash"), HERE("here"), HERE_SATELLITE("here_sat") }
@@ -63,6 +77,24 @@ private fun Char.isHereKeyChar() = this in 'A'..'Z' || this in 'a'..'z' || this 
 /** Lo más cerca que se piden teselas a HERE; del 19 en adelante se amplía el pedazo que toca de la del 18. */
 internal const val HERE_DATA_ZOOM = 18
 
+/**
+ * Lo más cerca que se piden con el ahorro de datos: un nivel antes, y del 18 en adelante se amplía el pedazo que toca.
+ * Cada imagen cubre entonces el cuádruple de terreno: al manejar, cerca de la cuarta parte de los pedidos; las líneas
+ * salen algo más suaves (los nombres no: esos los escribe LiteDash).
+ */
+const val HERE_SAVER_ZOOM = 17
+
+/** Cuánto guarda en disco cada estilo del mapa de HERE y sus nombres: con poco, el camino de ayer se volvía a bajar hoy. */
+internal const val HERE_DISK_BYTES = 300L * 1024 * 1024
+internal const val HERE_NAMES_DISK_BYTES = 80L * 1024 * 1024
+
+/**
+ * Lo que se guarda una tesela de HERE: 30 días desde que se bajó, lo más que dejan sus términos («storing or caching for
+ * no more than thirty (30) days only to the extent necessary for enabling or improving an end user's use»). Solo lo que
+ * viste al usar el mapa: nada se baja por adelantado. Pasados, se vuelve a pedir o se borra.
+ */
+internal const val HERE_KEEP_MS = 30L * 24 * 60 * 60 * 1000
+
 /** El zoom de la cámara al manejar con el mapa de HERE (el minimalista se acerca más: sus calles no traen letreros dibujados). */
 internal const val HERE_DRIVE_ZOOM = 18
 
@@ -73,12 +105,12 @@ private val HERE_TILE_LANGUAGES = setOf(
     "ml", "mr", "ms", "mt", "my", "nl",
 )
 
-/** La tesela que se pide a HERE para dibujar [key]: la misma hasta [HERE_DATA_ZOOM]; más cerca, la del 18 que la contiene. */
-internal fun hereOrigin(key: Long): Long {
+/** La tesela que se pide a HERE para dibujar [key]: la misma hasta [dataZoom]; más cerca, la de ese zoom que la contiene. */
+internal fun hereOrigin(key: Long, dataZoom: Int = HERE_DATA_ZOOM): Long {
     val z = keyZ(key)
-    if (z <= HERE_DATA_ZOOM) return withoutDrop(key)
-    val shift = z - HERE_DATA_ZOOM
-    return tileKey(HERE_DATA_ZOOM, keyX(key) shr shift, keyY(key) shr shift)
+    if (z <= dataZoom) return withoutDrop(key)
+    val shift = z - dataZoom
+    return tileKey(dataZoom, keyX(key) shr shift, keyY(key) shr shift)
 }
 
 /**

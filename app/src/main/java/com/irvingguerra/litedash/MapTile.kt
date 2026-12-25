@@ -98,6 +98,8 @@ import com.irvingguerra.litedash.feature.map.MapOrientation
 import com.irvingguerra.litedash.feature.map.MapPalettes
 import com.irvingguerra.litedash.feature.map.MapPacks
 import com.irvingguerra.litedash.feature.map.MapRegion
+import com.irvingguerra.litedash.feature.map.HERE_SAVER_ZOOM
+import com.irvingguerra.litedash.feature.map.HereService
 import com.irvingguerra.litedash.feature.map.HereStyle
 import com.irvingguerra.litedash.feature.map.HereTone
 import com.irvingguerra.litedash.feature.map.MapSource
@@ -811,16 +813,17 @@ internal fun rememberTileStore(
     val ui = d?.let { (it.prefs.cardColor ?: it.prefs.accentColor)?.toArgb()?.and(0xFFFFFF) }
     val palette = if (realRoadDp > 0f) (if (darkTiles) MapPalette.CAR_NIGHT else MapPalette.CAR_DAY) else look.colors(themeDark, ui)
     val hereKey = if (realRoadDp > 0f) null else hereKeyFor(d, look)
+    val hereZoom = if (d?.prefs?.hereSaver != false) HERE_SAVER_ZOOM else 0
     val language = currentLocale().language
     // La llave lleva los colores: teselas de otra paleta no se mezclan. Con HERE, el estilo y la clave (solo su huella).
-    val kind = if (hereKey != null) "here/${look.source.stored}/${look.hereStyle.stored}/${look.hereTone.stored}/$darkTiles/$density/$language/${hereKey.hashCode()}"
+    val kind = if (hereKey != null) "here/${look.source.stored}/${look.hereStyle.stored}/${look.hereTone.stored}/$hereZoom/$darkTiles/$density/$language/${hereKey.hashCode()}"
     else "$density/$realRoadDp/${palette.land}/${palette.roads.contentToString()}/${palette.casings.contentToString()}"
     val store = remember(kind, shareKey) {
         val create = {
             if (hereKey == null) newTileStore(context, palette, density, realRoadDp)
             else TileStore(
                 context, MAP_USER_AGENT,
-                HereTiles(hereKey, darkTiles, look.source == MapSource.HERE_SATELLITE, tilePx(density).toInt(), language, look.hereStyle, look.hereTone),
+                HereTiles(hereKey, darkTiles, look.source == MapSource.HERE_SATELLITE, tilePx(density).toInt(), language, look.hereStyle, look.hereTone, if (hereZoom > 0) hereZoom else HERE_FULL_ZOOM),
             )
         }
         if (shareKey == null) return@remember create()
@@ -841,8 +844,14 @@ internal fun rememberTileStore(
  * Tu clave de HERE si [look] pide su mapa y la clave tiene forma de clave; null = el mapa lo dibuja LiteDash (también sin
  * [d]: la vista previa de las zonas sin conexión, que son del minimalista).
  */
-internal fun hereKeyFor(d: Dependencies?, look: MapLook): String? =
-    if (look.source == MapSource.LITEDASH) null else cleanHereKey(d?.prefs?.hereKey)
+internal fun hereKeyFor(d: Dependencies?, look: MapLook): String? = when {
+    look.source == MapSource.LITEDASH -> null
+    // Llegaste a tu tope del mes: el mapa de LiteDash hasta el siguiente (HERE cobra lo que pase de su cupo).
+    HereUsage.capped -> null
+    // Con el ahorro de datos, la vista previa de una ruta va en el mapa de LiteDash: recorrerla entera pide miles de imágenes.
+    d?.prefs?.hereSaver == true && Driving.session?.preview == true -> null
+    else -> cleanHereKey(d?.prefs?.hereKey)
+}
 
 /** El almacén de cada widget Mapa (por su id) y de qué colores es. */
 private val tileStores = HashMap<String, Pair<String, TileStore>>()
@@ -1027,6 +1036,23 @@ private fun HereSettings(d: Dependencies) {
             },
             stringResource(R.string.here_avoid_tolls_help),
         )
+        // Lo que cuesta: HERE da un cupo gratis al mes y cobra lo que pase.
+        SwitchRow(stringResource(R.string.here_saver), d.prefs.hereSaver, { d.prefs.hereSaver = it }, stringResource(R.string.here_saver_help))
+        Label(stringResource(R.string.here_cap), Typography.label, c.textMuted)
+        Segmented(
+            HERE_CAPS.map { it to if (it == 0) stringResource(R.string.here_cap_none) else stringResource(R.string.here_cap_value, it) },
+            d.prefs.hereCap,
+            {
+                d.prefs.hereCap = it
+                HereUsage.setCap(it)
+            },
+        )
+        val used = HereUsage.shown
+        Label(
+            stringResource(R.string.here_usage, used[HereService.MAP.ordinal], used[HereService.NAMES.ordinal], used[HereService.ROUTES.ordinal]),
+            Typography.small, c.textMuted,
+        )
+        Label(stringResource(if (HereUsage.capped) R.string.here_cap_reached else R.string.here_cap_help), Typography.small, if (HereUsage.capped) c.warning else c.textMuted)
     }
 }
 
@@ -1745,3 +1771,6 @@ private fun freeBytes(context: Context): Long {
     }
     return StatFs(dir.path).availableBytes
 }
+
+/** Sin ahorro de datos: las imágenes de HERE se piden hasta su zoom más cercano. */
+private const val HERE_FULL_ZOOM = 18

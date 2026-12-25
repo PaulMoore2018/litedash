@@ -379,9 +379,13 @@ class TileStore(context: Context, private val userAgent: String, val source: Til
             // Para el recorte: las más usadas se quedan (a lo más una escritura por hora). Con la fecha de la pantalla mal
             // no se toca: marcaría en 2015 justo las de uso diario y el recorte las borraría primero.
             if (!Https.clockLooksWrong() && kotlin.math.abs(now - file.lastModified()) > TOUCH_MS) file.setLastModified(now)
-            if (cached.expires > now || now < backoffUntil) return cached
-            // Vencida hace poco: se muestra ya y se pone al día aparte (no se espera a la red teniéndola en disco).
-            if (source.staleFirst && cached.body.isNotEmpty() && now - cached.expires < STALE_OK_MS && refreshLater(file, origin, cached)) return cached
+            if (cached.expires > now) return cached
+            // Con edad tope (HERE), una vencida no se muestra: o se pone al día ahora o no hay.
+            if (source.keepMs <= 0) {
+                if (now < backoffUntil) return cached
+                // Vencida hace poco: se muestra ya y se pone al día aparte (no se espera a la red teniéndola en disco).
+                if (source.staleFirst && cached.body.isNotEmpty() && now - cached.expires < STALE_OK_MS && refreshLater(file, origin, cached)) return cached
+            }
         }
         // Sin red (o el servidor tardó de más): lo guardado, aunque esté vencido.
         val fetched = try {
@@ -392,6 +396,11 @@ class TileStore(context: Context, private val userAgent: String, val source: Til
         if (fetched != null) {
             save(file, fetched)
             return fetched
+        }
+        if (source.keepMs > 0 && cached != null) {
+            // Pasó su edad tope y no se pudo poner al día: no se guarda más.
+            file.delete()
+            return null
         }
         return cached
     }
@@ -441,12 +450,15 @@ class TileStore(context: Context, private val userAgent: String, val source: Til
             cached?.lastModified?.let { c.setRequestProperty("If-Modified-Since", it) }
         }) { c, code ->
             val now = System.currentTimeMillis()
-            when (tileResponse(code)) {
+            val answer = tileResponse(code)
+            // Lo que HERE contestó se le cuenta al servicio (también el «no ha cambiado»): así se sabe cuánto llevas del cupo.
+            if (answer == TileResponse.OK || answer == TileResponse.NOT_MODIFIED || answer == TileResponse.EMPTY) source.service?.let { HereMaps.count(it) }
+            when (answer) {
                 TileResponse.OK -> {
                     // Un portal cautivo contesta 200 con su página: no se guarda.
                     if (c.contentType?.startsWith("text/html") == true) return@httpGet null
                     TileFile(
-                        expiresAt(now, c.getHeaderField("Cache-Control"), c.getHeaderField("Expires"), c.getHeaderField("Date")),
+                        if (source.keepMs > 0) now + source.keepMs else expiresAt(now, c.getHeaderField("Cache-Control"), c.getHeaderField("Expires"), c.getHeaderField("Date")),
                         c.getHeaderField("ETag") ?: cached?.etag,
                         c.getHeaderField("Last-Modified") ?: cached?.lastModified,
                         c.inputStream.use { it.readBytes() },
@@ -454,7 +466,7 @@ class TileStore(context: Context, private val userAgent: String, val source: Til
                 }
                 TileResponse.NOT_MODIFIED -> cached?.let {
                     TileFile(
-                        expiresAt(now, c.getHeaderField("Cache-Control"), c.getHeaderField("Expires"), c.getHeaderField("Date")),
+                        if (source.keepMs > 0) now + source.keepMs else expiresAt(now, c.getHeaderField("Cache-Control"), c.getHeaderField("Expires"), c.getHeaderField("Date")),
                         c.getHeaderField("ETag") ?: it.etag,
                         c.getHeaderField("Last-Modified") ?: it.lastModified,
                         it.body,
@@ -494,7 +506,10 @@ class TileStore(context: Context, private val userAgent: String, val source: Til
         // Sin los temporales: alguno se puede estar escribiendo en este momento; los de hace rato los dejó un apagón.
         dir.listFiles { f -> f.name.endsWith(".tmp") && now - f.lastModified() > STALE_TEMP_MS }?.forEach { it.delete() }
         val files = dir.listFiles { f -> f.isFile && f.name != "tilejson" && !f.name.endsWith(".tmp") } ?: return
-        val names = tilesToTrim(files.map { CachedTile(it.name, it.length(), it.lastModified()) }, DISK_MAX, DISK_TARGET)
+        // Una fuente puede pedir más lugar (las imágenes de HERE pesan, y volver a bajarlas cuesta).
+        val max = source.diskMax.takeIf { it > 0 } ?: DISK_MAX
+        val target = if (max == DISK_MAX) DISK_TARGET else max / 5 * 4
+        val names = tilesToTrim(files.map { CachedTile(it.name, it.length(), it.lastModified()) }, max, target)
         for (name in names) File(dir, name).delete()
     }
 

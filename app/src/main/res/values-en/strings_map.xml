@@ -56,6 +56,14 @@
     <string name="here_routes">Routes with HERE traffic</string>
     <string name="here_avoid_tolls">Avoid toll roads</string>
     <string name="here_avoid_tolls_help">HERE routes look for a way without tolls; if there is no other way, they use the one there is. This is not the same as the "Toll booths" alert, which only warns you of a booth ahead. Routes planned without HERE (no internet) ignore it.</string>
+    <string name="here_saver">HERE data saver</string>
+    <string name="here_saver_help">Asks for the map pictures one level further out and enlarges them: about a quarter of the requests, with slightly softer lines. Route preview uses LiteDash\'s map.</string>
+    <string name="here_cap">HERE monthly limit</string>
+    <string name="here_cap_none">No limit</string>
+    <string name="here_cap_value">%1$,d</string>
+    <string name="here_usage">This month, on this device: %1$,d map pictures · %2$,d for names · %3$,d routes.</string>
+    <string name="here_cap_help">HERE gives 30,000 free requests a month per service and charges for anything above. When you reach your limit, the map goes back to LiteDash\'s until next month. The count is this device\'s: HERE\'s own may be ahead.</string>
+    <string name="here_cap_reached">You reached this month\'s limit: the map is LiteDash\'s until next month.</string>
     <string name="here_routes_help">With internet, the route comes from HERE with the traffic at that moment. Without internet, or if HERE does not answer, it is planned as usual. HERE routes have no speed bump, stop sign or speed camera alerts.</string>
     <string name="map_route_flow">Animate the route</string>
     <string name="map_route_flow_help">The arrows on the route flow toward where you\'re going. On screens with little memory they stay still.</string>

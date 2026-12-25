@@ -14,6 +14,10 @@ Format [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions [SemVe
   toward your trip or move the speedometer.
 - **Map background:** the free space now has the search button and Home and Work, like the Map widget: before, a page
   with the map as its background had no way to look for a destination.
+- **HERE usage:** Settings shows how many requests this device has made to HERE this month, with a monthly limit
+  (when reached, the map goes back to LiteDash's until next month) and a data saver, on by default, that asks for
+  about a quarter of the map pictures. The map you have already seen is kept on the device for 30 days (the most
+  HERE's terms allow), so your usual roads are not downloaded again every day.
 - **Avoid toll roads (HERE routes):** a new switch under the HERE key. The "Toll booths" alert only warns you of a
   booth ahead; it never changed the route.
 - **HERE map and routes (optional, with your own key):** in Settings → Apps → Navigation → Map look you can enter your

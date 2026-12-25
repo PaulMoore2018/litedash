@@ -47,7 +47,7 @@ object HereRoute {
         synchronized(cache) { cache[key]?.let { if (now - it.atMs in 0 until CACHE_MS) return it.route } }
         return inFlight.run(key, WAIT_MS) {
             val url = hereRouteUrl(apiKey, fromLat, fromLon, toLat, toLon, headingDeg, noTolls)
-            OnlineRoute.fetchWithin(context, { url }, USER_AGENT)?.let(::parseHere)?.also {
+            OnlineRoute.fetchWithin(context, { url }, USER_AGENT)?.also { HereMaps.count(HereService.ROUTES) }?.let(::parseHere)?.also {
                 // Una ruta enorme no se guarda (ocupa megas), como en la ruta en línea.
                 if (it.pointCount <= MAX_CACHED_POINTS) synchronized(cache) { cache[key] = Entry(SystemClock.elapsedRealtime(), it) }
             }

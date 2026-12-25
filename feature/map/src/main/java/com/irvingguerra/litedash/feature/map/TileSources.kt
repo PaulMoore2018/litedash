@@ -66,6 +66,19 @@ interface TileSource {
      */
     val plain: Boolean get() = false
 
+    /**
+     * Cuánto sirve una tesela desde que se bajó (ms), diga lo que diga la respuesta; 0 = lo que diga el servidor. Es un
+     * tope duro: pasada esa edad no se muestra ni sin red, y si no se puede poner al día se borra. Para HERE, cuyos
+     * términos dejan guardar lo que usa quien maneja hasta 30 días y ni un día más.
+     */
+    val keepMs: Long get() = 0L
+
+    /** Cuánto puede ocupar en disco lo guardado de esta fuente (bytes); 0 = lo de siempre. */
+    val diskMax: Long get() = 0L
+
+    /** El servicio de HERE al que se le cuenta cada pedido de esta fuente ([HereMaps.count]); null = no es de HERE. */
+    val service: HereService? get() = null
+
     /** Cuántas descargas a la vez aguanta su servidor (el de OpenStreetMap pide pocas). */
     val downloads: Int get() = MAX_DOWNLOADS
 

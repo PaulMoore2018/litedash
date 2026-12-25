@@ -15,6 +15,10 @@ Todos los cambios que nota quien usa LiteDash. Formato
   ni mueve el velocímetro.
 - **Mapa de fondo:** el hueco libre ya trae la lupa y Casa y Trabajo, como el widget Mapa: antes, una página con el
   mapa de fondo no tenía cómo buscar un destino.
+- **Uso de HERE:** Ajustes muestra cuántos pedidos lleva este equipo a HERE en el mes, con un tope mensual (al
+  llegar, el mapa vuelve a ser el de LiteDash hasta el mes siguiente) y un ahorro de datos, activado de fábrica,
+  que pide cerca de la cuarta parte de las imágenes. El mapa que ya viste se guarda 30 días en el equipo (lo más que
+  dejan los términos de HERE): tus caminos de siempre no se vuelven a bajar a diario.
 - **Evitar carreteras de cuota (rutas de HERE):** un interruptor nuevo bajo la clave de HERE. El aviso «Casetas de
   cobro» solo te avisa de una caseta adelante; nunca cambió la ruta.
 - **Mapa y rutas de HERE (opcional, con tu propia clave):** en Ajustes → Apps → Navegación → Aspecto del mapa puedes poner
